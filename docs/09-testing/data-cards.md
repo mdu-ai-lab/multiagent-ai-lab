@@ -18,7 +18,7 @@
 - Only the files the evaluation needs are fetched: no training splits (the plan does no training) and no ready-made page images (step 3.4 renders them). The speech sets come with their official dev splits, so their test sets stay whole.
 - Downloaded on 20 November 2026: 40 files of 15 datasets, 9.51 GB. With the unpacked archives the folder holds 15 GB.
 - Licences were read at their sources on 20 November 2026. The counts below were counted in the downloaded files on the same day.
-- 2.2 builds the dev and test sets from the pools named below, split by document.
+- 2.2 builds the dev and test sets from the pools named below, split by document. The two multi-hop sets are split by shared supporting articles (see their cards).
 
 ## LongDocURL
 
@@ -107,9 +107,9 @@
 | Files | data.zip (246 MB) with train, dev and test |
 | Content | Dev: 12,576 questions with answers, supporting facts and evidence triples, of 4 types (compositional, comparison, bridge comparison, inference). The test file has no answers (0 of 12,576) |
 | Use | GraphRAG (steps 9A.3, 9A.5) |
-| Pool for 2.2 | Dev only |
+| Pool for 2.2 | Dev only. Split by groups of questions that share a supporting Wikipedia article (rule in 2.2): dev 2,051 and test 10,061. 464 dev questions are left out because they show an article that answers a test question |
 | Official scorer | In the authors' GitHub repo (checked in 2.3) |
-| Limits | Dropbox addresses can change. The pinned SHA-256 shows any change |
+| Limits | Dropbox addresses can change. The pinned SHA-256 shows any change. Distractor passages repeat across almost all questions, so 8,274 test questions still share a distractor passage with dev. No article that answers a test question appears in dev |
 
 ## MuSiQue
 
@@ -120,9 +120,9 @@
 | Files | musique_data_v1.0.zip (272 MB) |
 | Content | MuSiQue-Ans dev: 2,417 answerable questions. MuSiQue-Full dev: 4,834 questions, half of them unanswerable. The test files have no answers |
 | Use | GraphRAG and refusal on multi-hop questions (steps 9A.5, 6.4) |
-| Pool for 2.2 | Dev only |
+| Pool for 2.2 | Dev only (MuSiQue-Full). Split by groups of questions that share a supporting Wikipedia article, both twins of a question together (rule in 2.2): dev 382 and test 3,868 rows. 584 dev rows are left out because they show an article that answers a test question. Evidence is the number (idx) of each supporting paragraph |
 | Official scorer | evaluate_v1.0.py in the authors' GitHub repo (checked in 2.3) |
-| Limits | The authors warn that some single-hop questions also appear in the training sets of the datasets MuSiQue was built from |
+| Limits | The authors warn that some single-hop questions also appear in the training sets of the datasets MuSiQue was built from. Distractor passages repeat across questions, so 2,168 test rows still share a distractor passage with dev. No article that answers a test question appears in dev |
 
 ## LibriSpeech (clean and other, dev and test)
 

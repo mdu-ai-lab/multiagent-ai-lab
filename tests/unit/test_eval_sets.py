@@ -4,6 +4,8 @@
 import csv
 import hashlib
 import json
+import random
+from collections import defaultdict
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -47,10 +49,14 @@ def root(tmp_path):
         paper = {"title": "T", "abstract": "A", "full_text": [], "qas": qas}
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({paper_id: paper}))
-    # MuSiQue-Full: every id twice, answerable and unanswerable
+    # MuSiQue-Full: every id twice, answerable and unanswerable. As in the real data the twins
+    # have different answer paragraphs. A distractor article that is never an answer is shown
+    # to every question. The unanswerable twin of question 0 shares its answer article with
+    # question 1, so the two questions must end in one group
     rows = []
     for number in range(40):
-        for answerable in (True, False):
+        twin = "T1" if number == 0 else f"U{number}"
+        for answerable, article in ((True, f"T{number}"), (False, twin)):
             rows.append(
                 {
                     "id": f"2hop__{number}_1",
@@ -58,10 +64,30 @@ def root(tmp_path):
                     "answer": "A",
                     "answer_aliases": ["a"],
                     "answerable": answerable,
-                    "paragraphs": [{"title": "T", "is_supporting": True}],
+                    "paragraphs": [
+                        {"idx": 0, "title": "Distractor", "is_supporting": False},
+                        {"idx": 1, "title": article, "is_supporting": True},
+                    ],
                 }
             )
     write_jsonl(tmp_path / "musique/musique_data_v1.0/data/musique_full_v1.0_dev.jsonl", rows)
+    # 2WikiMultihopQA: questions 0 and 1 share an answer article
+    wiki = []
+    for number in range(10):
+        title = "Shared" if number < 2 else f"Own{number}"
+        wiki.append(
+            {
+                "_id": f"w{number}",
+                "question": f"Q{number}",
+                "answer": "A",
+                "type": "compositional",
+                "supporting_facts": [[title, 0]],
+                "context": [[title, ["text."]], ["Distractor", ["other."]]],
+            }
+        )
+    wiki_path = tmp_path / "2wikimultihopqa/data/data/dev.json"
+    wiki_path.parent.mkdir(parents=True)
+    wiki_path.write_text(json.dumps(wiki))
     # ScandiQA: the same article in both official files
     for name, number in (("val.jsonl", 1), ("test.jsonl", 2)):
         write_jsonl(
@@ -131,9 +157,75 @@ def test_qasper_references_follow_the_official_scorer(root):
 def test_musique_pairs_stay_in_one_split(root):
     sets = eval_sets.build_dataset("musique", root)
     for split in ("dev", "test"):
-        groups = [item.group for item in sets[split]]
-        assert all(groups.count(group) == 2 for group in groups)
+        ids = [item.source.locator.split("#")[0] for item in sets[split]]
+        assert all(ids.count(question) == 2 for question in ids)
     assert len(sets["dev"]) + len(sets["test"]) == 80
+    # The answer article of an unanswerable twin also joins groups
+    groups = {item.source.locator.split("#")[0]: item.group for item in sets["dev"] + sets["test"]}
+    assert groups["2hop__0_1"] == groups["2hop__1_1"] == "2hop__0_1"
+
+
+def test_musique_evidence_names_the_paragraph_and_dev_holds_a_fifth(root):
+    sets = eval_sets.build_dataset("musique", root)
+    first = next(item for item in sets["test"] if item.answerable)
+    assert first.evidence == ["paragraph 1"]
+    assert first.meta["evidence_titles"] == "T" + first.id.split("__")[1].split("_")[0]
+    # 8 of the 40 question pairs: whole groups fill dev up to 20%
+    assert len(sets["dev"]) == 16
+
+
+def test_2wiki_questions_sharing_an_answer_article_stay_together(root):
+    sets = eval_sets.build_dataset("2wikimultihopqa", root)
+    items = {item.id: item for item in sets["dev"] + sets["test"]}
+    first, second = items["2wikimultihopqa:w0"], items["2wikimultihopqa:w1"]
+    assert first.split == second.split and first.group == second.group == "w0"
+    assert items["2wikimultihopqa:w5"].group == "w5"
+
+
+def made_up_multi_hop(seed):
+    # 300 questions with two answer articles each from a pool of 120 and three distractors
+    # from the same pool, so groups form and distractors cross between them
+    rng = random.Random(seed)
+    pool = [f"A{number}" for number in range(120)]
+    answers = {f"q{number:03d}": set(rng.sample(pool, 2)) for number in range(300)}
+    articles = {question: found | set(rng.sample(pool, 3)) for question, found in answers.items()}
+    return answers, articles
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_no_article_holding_a_test_answer_is_seen_in_dev(seed):
+    answers, articles = made_up_multi_hop(seed)
+    kept = eval_sets.article_split("x", answers, articles)
+    dev = [question for question, (split, _) in kept.items() if split == "dev"]
+    test = [question for question, (split, _) in kept.items() if split == "test"]
+    test_answers = set().union(*(answers[question] for question in test))
+    assert all(not (articles[question] & test_answers) for question in dev)
+    # Groups are never split between dev and test
+    groups = defaultdict(set)
+    for split, group in kept.values():
+        groups[group].add(split)
+    assert all(len(found) == 1 for found in groups.values())
+    # Dev never takes more than 20%, every test question is kept and the result is fixed
+    assert len(dev) <= 0.2 * len(answers)
+    assert len(test) + len(dev) <= len(answers)
+    assert kept == eval_sets.article_split("x", answers, articles)
+
+
+def test_a_dev_question_showing_a_test_answer_article_is_left_out():
+    # p1 and p2 share an answer article, so they form one group of two. q0 to q9 are single
+    # questions. With 12 questions dev may take at most 2.4, so whole groups decide
+    answers = {"p1": {"P"}, "p2": {"P"}} | {f"q{n}": {f"Q{n}"} for n in range(10)}
+    articles = {question: set(found) for question, found in answers.items()}
+    kept = eval_sets.article_split("x", answers, articles)
+    dev = [question for question, (split, _) in kept.items() if split == "dev"]
+    assert dev
+    # Show one test answer article to every question: each dev question must then be left out
+    in_test = next(question for question, (split, _) in kept.items() if split == "test")
+    test_article = min(answers[in_test])
+    shown = {question: found | {test_article} for question, found in articles.items()}
+    again = eval_sets.article_split("x", answers, shown)
+    assert [question for question, (split, _) in again.items() if split == "dev"] == []
+    assert len(again) == len(answers) - len(dev)
 
 
 def test_scandiqa_is_split_again_by_article(root):
@@ -288,6 +380,12 @@ def test_fresh_keeps_only_rows_marked_correct(tmp_path):
     assert items[0]["answers"] == ["42"] and items[0]["evidence"] == ["page 2"]
     assert items[1]["answers"] == [] and items[1]["answerable"] is False
     assert {item["split"] for item in items} == {"test"}
+
+
+def test_fresh_with_no_row_marked_correct_stops(tmp_path):
+    folder = write_fresh(tmp_path, [fresh_row(1, "wrong"), fresh_row(2, "fix")])
+    with pytest.raises(eval_sets.SetError, match="no row is marked correct"):
+        eval_sets.build_fresh(folder, tmp_path / "out")
 
 
 def test_fresh_sends_calculations_to_the_calc_route(tmp_path):

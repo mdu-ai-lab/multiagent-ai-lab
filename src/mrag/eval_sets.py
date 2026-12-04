@@ -4,8 +4,10 @@
 # Each line is one question in one shared format. Document text is not copied: source names
 # the pinned file and the place inside it. A rebuild gives byte-identical files.
 # Official dev and test splits are kept where they share no document. The other datasets are
-# split by document with a hash of a fixed key, about 20% dev. The regression set is a fixed
-# sample of dev, kept in the mix of its strata. Test is used only for final scores.
+# split by document with a hash of a fixed key, about 20% dev. The two multi-hop sets reuse
+# Wikipedia articles across questions, so they are split by the articles that hold the answers
+# (article_split). The regression set is a fixed sample of dev, kept in the mix of its strata.
+# Test is used only for final scores.
 # The fresh set (questions over recent public documents) stays on this computer in
 # data/annotations-local/fresh/. Only its counts and hash go into the manifest.
 # Run: uv run python -m mrag.eval_sets build | build-fresh | verify
@@ -26,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from mrag.config import PROJECT_ROOT, get_settings
 from mrag.eval_data import CATALOG_FILE, sha256_of
 
-BUILDER_VERSION = "1"
+BUILDER_VERSION = "2"
 MANIFEST_FILE = PROJECT_ROOT / "configs" / "eval" / "testsets.json"
 SPLIT_SALT = "mrag-split-1"
 REGRESSION_SALT = "mrag-regression-1"
@@ -98,13 +100,68 @@ class Item(BaseModel):
     meta: dict[str, JsonValue] = Field(default_factory=dict)
 
 
+def split_hash(dataset: str, key: str) -> str:
+    return hashlib.sha256(f"{SPLIT_SALT}:{dataset}:{key}".encode()).hexdigest()
+
+
 def in_dev(dataset: str, key: str) -> bool:
-    digest = hashlib.sha256(f"{SPLIT_SALT}:{dataset}:{key}".encode()).hexdigest()
-    return int(digest[:8], 16) % 100 < DEV_PERCENT
+    return int(split_hash(dataset, key)[:8], 16) % 100 < DEV_PERCENT
 
 
 def hashed_split(dataset: str, key: str) -> Split:
     return "dev" if in_dev(dataset, key) else "test"
+
+
+def article_groups(answers: dict[str, set[str]]) -> dict[str, str]:
+    # Questions that share an answer article end in one group (union-find). A group is named by
+    # its smallest question id, because a root is only ever joined under a smaller root
+    parent = {question: question for question in answers}
+
+    def root(question: str) -> str:
+        while parent[question] != question:
+            parent[question] = parent[parent[question]]
+            question = parent[question]
+        return question
+
+    first: dict[str, str] = {}
+    for question in sorted(answers):
+        for article in sorted(answers[question]):
+            if article not in first:
+                first[article] = question
+                continue
+            one, other = root(question), root(first[article])
+            if one != other:
+                parent[max(one, other)] = min(one, other)
+    return {question: root(question) for question in answers}
+
+
+def article_split(
+    dataset: str, answers: dict[str, set[str]], articles: dict[str, set[str]]
+) -> dict[str, tuple[Split, str]]:
+    # Splits multi-hop questions so that no article holding a test answer is seen in dev.
+    # answers: the articles that hold each question's answer. articles: every article the
+    # question shows, distractors included. Whole groups fill dev up to DEV_PERCENT in a fixed
+    # hash order, so one large group cannot make dev too big. A dev question that shows an
+    # article holding a test answer is left out. Returns split and group per kept question
+    groups = article_groups(answers)
+    members: dict[str, list[str]] = defaultdict(list)
+    for question, group in groups.items():
+        members[group].append(question)
+    limit = len(answers) * DEV_PERCENT / 100
+    dev: set[str] = set()
+    for group in sorted(members, key=lambda group: split_hash(dataset, group)):
+        if len(dev) + len(members[group]) <= limit:
+            dev.update(members[group])
+    test_answers = {
+        article for question in answers if question not in dev for article in answers[question]
+    }
+    kept: dict[str, tuple[Split, str]] = {}
+    for question, group in groups.items():
+        if question not in dev:
+            kept[question] = ("test", group)
+        elif not (articles[question] | answers[question]) & test_answers:
+            kept[question] = ("dev", group)
+    return kept
 
 
 def jsonl(path: Path) -> Iterator[dict[str, Any]]:
@@ -347,15 +404,24 @@ def peersum(root: Path) -> Iterator[Item]:
 
 def wikimultihop(root: Path) -> Iterator[Item]:
     path = root / "2wikimultihopqa" / "data" / "data" / "dev.json"
-    for row in json.loads(path.read_text(encoding="utf-8")):
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    splits = article_split(
+        "2wikimultihopqa",
+        {row["_id"]: {title for title, _ in row["supporting_facts"]} for row in rows},
+        {row["_id"]: {title for title, _ in row["context"]} for row in rows},
+    )
+    for row in rows:
+        if row["_id"] not in splits:
+            continue
+        split, group = splits[row["_id"]]
         yield Item(
             id=f"2wikimultihopqa:{row['_id']}",
             dataset="2wikimultihopqa",
-            split=hashed_split("2wikimultihopqa", row["_id"]),
+            split=split,
             language="en",
             route="graph",
             task="multi_hop",
-            group=row["_id"],
+            group=group,
             question=row["question"],
             source=Source(path=relative(root, path), locator=row["_id"]),
             answers=[row["answer"]],
@@ -366,24 +432,40 @@ def wikimultihop(root: Path) -> Iterator[Item]:
 
 def musique(root: Path) -> Iterator[Item]:
     path = root / "musique" / "musique_data_v1.0" / "data" / "musique_full_v1.0_dev.jsonl"
-    for row in jsonl(path):
-        # MuSiQue-Full holds each question twice: answerable and an unanswerable twin with
-        # the same id. The split key is the id, so a pair stays together
+    rows = list(jsonl(path))
+    # MuSiQue-Full holds each question twice: answerable and an unanswerable twin with the same
+    # id. The articles of both twins count for the id, so a pair stays together
+    answers: dict[str, set[str]] = defaultdict(set)
+    articles: dict[str, set[str]] = defaultdict(set)
+    for row in rows:
+        answers[row["id"]] |= {part["title"] for part in row["paragraphs"] if part["is_supporting"]}
+        articles[row["id"]] |= {part["title"] for part in row["paragraphs"]}
+    splits = article_split("musique", answers, articles)
+    for row in rows:
+        if row["id"] not in splits:
+            continue
+        split, group = splits[row["id"]]
         state = "answerable" if row["answerable"] else "unanswerable"
+        supporting = [part for part in row["paragraphs"] if part["is_supporting"]]
         yield Item(
             id=f"musique:{row['id']}:{state}",
             dataset="musique",
-            split=hashed_split("musique", row["id"]),
+            split=split,
             language="en",
             route="graph",
             task="multi_hop",
-            group=row["id"],
+            group=group,
             question=row["question"],
             source=Source(path=relative(root, path), locator=f"{row['id']}#{state}"),
             answers=[row["answer"], *row["answer_aliases"]],
             answerable=row["answerable"],
-            evidence=[part["title"] for part in row["paragraphs"] if part["is_supporting"]],
-            meta={"hops": row["id"].split("hop")[0]},
+            # One article can give several paragraphs, so the paragraph number names the
+            # evidence. The titles stay in meta for reading
+            evidence=[f"paragraph {part['idx']}" for part in supporting],
+            meta={
+                "hops": row["id"].split("hop")[0],
+                "evidence_titles": "|".join(part["title"] for part in supporting),
+            },
         )
 
 
@@ -653,6 +735,8 @@ def build_fresh(folder: Path, out: Path) -> dict[str, dict[str, Any]]:
     # Every fresh question is a test question: the set only gives final scores and shows
     # whether a model already knows the public test sets
     items = sorted(fresh(folder), key=lambda item: item.id)
+    if not items:
+        raise SetError("fresh: no row is marked correct")
     check_groups("fresh", items)
     return write({"test": items}, out / "fresh")
 
