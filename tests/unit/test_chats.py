@@ -3,15 +3,17 @@
 # of someone else. A fake model answers, on a new app database for each test.
 
 import json
+import threading
 
 import pytest
+import yaml
 from alembic import command
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from mrag import auth, db, prompts, service
 from mrag.api import app
-from mrag.config import Settings
+from mrag.config import PROJECT_ROOT, Settings
 from mrag.harness import loop, memory
 from mrag.llm_client import ModelUnavailableError
 
@@ -38,8 +40,10 @@ def fake_model(database, monkeypatch):
     monkeypatch.setattr(loop, "get_settings", lambda: settings)
     monkeypatch.setattr(loop, "get_client", lambda: model)
     prompts.load.cache_clear()
+    service.ANSWERING.started.clear()
     yield model
     prompts.load.cache_clear()
+    service.ANSWERING.started.clear()
 
 
 def browser(email=None, role="member"):
@@ -202,6 +206,102 @@ def test_an_answer_for_a_chat_deleted_meanwhile_is_dropped():
     ada.delete(f"/v1/chats/{chat_id}")
     service.finish_turn(service.uuid.UUID(chat_id), "Late answer", "done")
     assert stored_messages() == []
+
+
+class SlowClient(RecordingClient):
+    # Writes the first piece, then waits until the test lets it finish
+    def __init__(self):
+        super().__init__()
+        self.writing, self.go_on = threading.Event(), threading.Event()
+
+    def chat_stream(self, messages, role="main", **options):
+        self.sent.append(messages)
+        yield "Fi"
+        self.writing.set()
+        self.go_on.wait(10)
+        yield "ne."
+
+
+def second_tab(client):
+    # Another browser tab of the same login: the same session cookie and token
+    tab = TestClient(app)
+    tab.cookies.set(auth.COOKIE, client.cookies.get(auth.COOKIE))
+    tab.headers[auth.CSRF_HEADER] = client.headers[auth.CSRF_HEADER]
+    return tab
+
+
+def test_a_second_message_to_a_chat_still_answering_is_refused(monkeypatch):
+    ada = browser("ada@example.org")
+    chat_id = send(ada, "First")[0][1]["chat_id"]
+    slow = SlowClient()
+    monkeypatch.setattr(loop, "get_client", lambda: slow)
+    first = {}
+    answering = threading.Thread(target=lambda: first.update(events=send(ada, "Second", chat_id)))
+    answering.start()
+    assert slow.writing.wait(10)
+    tab = second_tab(ada)
+    refused = send(tab, "Third", chat_id)
+    assert (refused.status_code, refused.json()) == (409, {"detail": "chat_busy"})
+    slow.go_on.set()
+    answering.join(10)
+    assert first["events"][-1][0] == "done"
+    # Free again once the answer is saved. Every question is followed by its own answer
+    assert send(tab, "Third", chat_id)[-1][0] == "done"
+    assert [(role, content) for role, content, _ in stored_messages()] == [
+        ("user", "First"),
+        ("assistant", "Fine."),
+        ("user", "Second"),
+        ("assistant", "Fine."),
+        ("user", "Third"),
+        ("assistant", "Fine."),
+    ]
+
+
+def test_a_busy_chat_of_someone_else_still_reads_as_not_found():
+    ada, grace = browser("ada@example.org"), browser("grace@example.org")
+    chat_id = send(ada, "Hello")[0][1]["chat_id"]
+    service.ANSWERING.claim(service.uuid.UUID(chat_id))
+    assert send(grace, "Hi", chat_id).json() == {"detail": "chat_not_found"}
+
+
+def test_a_refused_guest_message_is_not_counted():
+    set_guest_mode(True, limit=5)
+    guest = browser()
+    chat_id = send(guest, "One")[0][1]["chat_id"]
+    service.ANSWERING.claim(service.uuid.UUID(chat_id))
+    assert send(guest, "Two", chat_id).json() == {"detail": "chat_busy"}
+    with db.get_sessionmaker()() as s:
+        assert s.scalars(select(db.GuestDay.messages)).one() == 1
+    assert len(stored_messages()) == 2
+
+
+def test_a_chat_is_free_again_after_every_kind_of_ending(fake_model):
+    ada = browser("ada@example.org")
+    chat_id = send(ada, "Hello")[0][1]["chat_id"]
+    assert service.ANSWERING.started == {}
+    fake_model.error = ModelUnavailableError("no server")
+    assert send(ada, "Again", chat_id)[-1][0] == "error"
+    assert service.ANSWERING.started == {}
+
+
+def test_an_answering_mark_expires():
+    now = [0.0]
+    chats = service.AnsweringChats(expire_s=600, clock=lambda: now[0])
+    chat_id = service.uuid.uuid4()
+    chats.claim(chat_id)
+    now[0] = 599
+    with pytest.raises(service.ChatBusy):
+        chats.claim(chat_id)
+    now[0] = 600
+    chats.claim(chat_id)
+    chats.release(chat_id)
+    chats.claim(chat_id)
+
+
+def test_the_answering_mark_outlasts_every_time_limit():
+    profiles = yaml.safe_load((PROJECT_ROOT / "configs" / "harness.yaml").read_text())["profiles"]
+    limits = [profile["time_limit_s"] for profile in profiles.values()]
+    assert limits and max(limits) < service.ANSWERING.expire_s
 
 
 @pytest.mark.parametrize(

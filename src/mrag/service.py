@@ -4,8 +4,10 @@
 # Saved chats: every turn is saved in the chat tables, which harness/memory.py reads back
 
 import logging
+import threading
+import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -135,6 +137,39 @@ class GuestLimitReached(Exception):
     pass
 
 
+class ChatBusy(Exception):
+    # The chat's previous answer is still running
+    pass
+
+
+class AnsweringChats:
+    # Chats whose answer is still running in this server process (the API runs as one
+    # process). A second message to such a chat is refused, so its questions and answers are
+    # saved in turn. A mark older than expire_s is dropped, in case a stream ever ended
+    # without releasing its chat
+    def __init__(self, expire_s: float, clock: Callable[[], float] = time.monotonic) -> None:
+        self.expire_s = expire_s
+        self.clock = clock
+        self.started: dict[uuid.UUID, float] = {}
+        self.lock = threading.Lock()
+
+    def claim(self, chat_id: uuid.UUID) -> None:
+        with self.lock:
+            now = self.clock()
+            since = self.started.get(chat_id)
+            if since is not None and now - since < self.expire_s:
+                raise ChatBusy
+            self.started[chat_id] = now
+
+    def release(self, chat_id: uuid.UUID) -> None:
+        with self.lock:
+            self.started.pop(chat_id, None)
+
+
+# Longer than the time limit of every profile in configs/harness.yaml (a test checks this)
+ANSWERING = AnsweringChats(expire_s=600)
+
+
 @dataclass(frozen=True)
 class Owner:
     # Whose chats a request may use: a user's or a guest session's. Exactly one is set
@@ -255,33 +290,43 @@ def start_turn(
     s: Session, owner: Owner, chat_id: uuid.UUID | None, message: str
 ) -> tuple[uuid.UUID, str, list[Turn]]:
     # Opens the chat (a new one without an ID), reads its earlier turns and saves the message.
-    # Returns the chat's ID and title and the earlier turns for the harness
+    # Returns the chat's ID and title and the earlier turns for the harness. The chat stays
+    # marked as answering until finish_turn. The mark comes after the owner check, so a busy
+    # chat of someone else still reads as not found
     if chat_id is None:
         chat = db.Chat(
             user_id=owner.user_id, session_id=owner.session_id, title=title_from(message)
         )
         s.add(chat)
         s.flush()
-        history: list[Turn] = []
     else:
         chat = find_chat(s, owner, chat_id)
-        history = memory.history(s, chat.id)
-    memory.save_turn(s, chat.id, "user", message)
+    ANSWERING.claim(chat.id)
+    try:
+        history = memory.history(s, chat.id) if chat_id is not None else []
+        memory.save_turn(s, chat.id, "user", message)
+    except Exception:
+        ANSWERING.release(chat.id)
+        raise
     chat.updated_at = db.utcnow()
     return chat.id, chat.title, history
 
 
 def finish_turn(chat_id: uuid.UUID, answer: str, status: str) -> None:
     # Saves the answer when its stream ends: done, stopped early or failed. It has its own
-    # database session, because the request's session is closed by then
-    with db.get_sessionmaker()() as s:
-        chat = s.get(db.Chat, chat_id)
-        if chat is None:
-            # Deleted while the answer was streaming
-            return
-        memory.save_turn(s, chat_id, "assistant", answer, status)
-        chat.updated_at = db.utcnow()
-        s.commit()
+    # database session, because the request's session is closed by then. The chat takes the
+    # next message only after its answer is saved
+    try:
+        with db.get_sessionmaker()() as s:
+            chat = s.get(db.Chat, chat_id)
+            if chat is None:
+                # Deleted while the answer was streaming
+                return
+            memory.save_turn(s, chat_id, "assistant", answer, status)
+            chat.updated_at = db.utcnow()
+            s.commit()
+    finally:
+        ANSWERING.release(chat_id)
 
 
 # Account of a logged-in user

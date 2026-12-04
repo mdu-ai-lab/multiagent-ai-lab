@@ -14,6 +14,7 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - Chat page: opening another chat, starting a new one or deleting one while an answer is still streaming no longer sends the next message to the old chat. A chat deleted during an answer no longer comes back to the list.
 - Demo backend (Transformers): an answer no longer waits forever when the model fails while writing. It also keeps to the request's time limit and stops generating as soon as the answer is stopped.
 - Backup: a Qdrant snapshot or database copy that fails is deleted before the upload, so it never replaces the last good copy on Drive. The restore test fails when a database copy is missing on Drive although the database exists on the Mac.
+- Chat API: a second message to a chat whose answer is still running is refused with the error chat_busy, so the questions and answers of a chat are always saved in turn.
 
 ### Changed
 
