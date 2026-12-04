@@ -12,6 +12,7 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 ### Fixed
 
 - Chat page: opening another chat, starting a new one or deleting one while an answer is still streaming no longer sends the next message to the old chat. A chat deleted during an answer no longer comes back to the list.
+- Demo backend (Transformers): an answer no longer waits forever when the model fails while writing. It also keeps to the request's time limit and stops generating as soon as the answer is stopped.
 
 ### Changed
 

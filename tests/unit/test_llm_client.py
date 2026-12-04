@@ -2,7 +2,11 @@
 # so no model is needed.
 
 import json
+import queue
+import sys
 import threading
+import time
+import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import mlflow
@@ -306,6 +310,146 @@ def test_transformers_backend_refuses_what_it_lacks():
         local.embed(["a"])
     with pytest.raises(NotSupportedError):
         local.rerank("q", ["d"])
+
+
+class FakeStreamer:
+    # Works like TextIteratorStreamer of transformers 5.22: text goes through a queue, end()
+    # sends the stop signal and a wait longer than the timeout raises queue.Empty
+    def __init__(self, tokenizer, skip_prompt=False, timeout=None, **decode_kwargs):
+        self.text_queue = queue.Queue()
+        self.timeout = timeout
+
+    def on_finalized_text(self, text, stream_end=False):
+        self.text_queue.put(text, timeout=self.timeout)
+        if stream_end:
+            self.text_queue.put(None, timeout=self.timeout)
+
+    def end(self):
+        self.on_finalized_text("", stream_end=True)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        value = self.text_queue.get(timeout=self.timeout)
+        if value is None:
+            raise StopIteration
+        return value
+
+
+class FakeModel:
+    # Generates like transformers: one text piece per token, the stopping rules checked after
+    # each token and end() at the finish. It can also fail at once or stay silent
+    def __init__(self, behaviour):
+        self.behaviour = behaviour
+        self.tokens = 0
+        self.finished = threading.Event()
+        self.release = threading.Event()
+
+    def generate(self, *, streamer, stopping_criteria, max_new_tokens, **kwargs):
+        try:
+            if self.behaviour == "fail":
+                raise RuntimeError("CUDA out of memory")
+            if self.behaviour == "silent":
+                self.release.wait(10)
+            else:
+                for token in range(max_new_tokens):
+                    streamer.on_finalized_text(f"t{token} ")
+                    self.tokens += 1
+                    time.sleep(0.001)
+                    if all(stopping_criteria(FakeIds(), None)):
+                        break
+            streamer.end()
+        finally:
+            self.finished.set()
+
+
+class FakeIds:
+    shape = (1, 5)
+    device = "cpu"
+
+
+class FakeRules(list):
+    # Like StoppingCriteriaList: a sequence is done when any of its rules says so
+    def __call__(self, ids, scores):
+        return [any(flags) for flags in zip(*(rule(ids, scores) for rule in self), strict=True)]
+
+
+@pytest.fixture
+def local_model(monkeypatch):
+    # The Transformers client with a fake model. Fake transformers and torch modules give it
+    # the streamer and the stopping rules, so the test runs without the demo group
+    transformers = types.ModuleType("transformers")
+    transformers.TextIteratorStreamer = FakeStreamer
+    transformers.StoppingCriteria = object
+    transformers.StoppingCriteriaList = FakeRules
+    torch = types.ModuleType("torch")
+    torch.bool = bool
+    torch.full = lambda shape, value, dtype, device: [dtype(value)] * shape[0]
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    def make(behaviour):
+        model = FakeModel(behaviour)
+        client = TransformersClient({"main": ModelRef(name="m")})
+        processor = types.SimpleNamespace(tokenizer=None)
+        monkeypatch.setattr(client, "load", lambda role: (processor, model))
+        monkeypatch.setattr(client, "inputs", lambda *args: {})
+        return client, model
+
+    return make
+
+
+def within(seconds, work):
+    # Runs work in a thread and fails the test instead of hanging when it does not end in time
+    outcome = {}
+
+    def run():
+        try:
+            outcome["value"] = work()
+        except Exception as error:  # noqa: BLE001
+            outcome["error"] = error
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    assert not thread.is_alive(), f"still running after {seconds} s"
+    return outcome
+
+
+QUESTION = [{"role": "user", "content": "hi"}]
+
+
+def test_transformers_stream_gives_the_pieces(local_model):
+    client, model = local_model("write")
+    outcome = within(5, lambda: "".join(client.chat_stream(QUESTION, max_tokens=3)))
+    assert outcome == {"value": "t0 t1 t2 "}
+    assert model.tokens == 3
+
+
+def test_transformers_stream_raises_when_the_model_fails(local_model):
+    client, _ = local_model("fail")
+    outcome = within(5, lambda: list(client.chat_stream(QUESTION)))
+    assert isinstance(outcome["error"], LLMError)
+    assert "failed while writing: CUDA out of memory" in str(outcome["error"])
+
+
+def test_transformers_stream_keeps_to_the_time_limit(local_model):
+    client, model = local_model("silent")
+    outcome = within(5, lambda: list(client.chat_stream(QUESTION, timeout=0.2)))
+    model.release.set()
+    assert isinstance(outcome["error"], ModelUnavailableError)
+    assert "no text within 0.2 s" in str(outcome["error"])
+
+
+def test_transformers_stream_stops_generating_when_closed(local_model):
+    # Without the stopping rule the model would write all 5,000 tokens after the close
+    client, model = local_model("write")
+    stream = client.chat_stream(QUESTION, max_tokens=5000)
+    assert within(5, lambda: next(stream)) == {"value": "t0 "}
+    stream.close()
+    assert model.finished.wait(5)
+    assert model.tokens < 100
 
 
 def last_trace():
