@@ -5,6 +5,10 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+### Security
+
+- MLflow 3.18.0 replaces 3.17.2 for the platform client and the local server, because 3.17.2 has advisory CVE-2026-53995. The MLflow database was upgraded with mlflow db upgrade. The upgrade kept all 4 experiments and 16 runs.
+
 ### Changed
 
 - The health check waits 30 s instead of 5 s between its 3 tries after a server error, because a GitHub commit page answered HTTP 503 for a short time after a merge.
