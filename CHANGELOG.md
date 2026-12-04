@@ -5,6 +5,8 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Security
 
 - MLflow 3.18.0 replaces 3.17.2 for the platform client and the local server, because 3.17.2 has advisory CVE-2026-53995. The MLflow database was upgraded with mlflow db upgrade. The upgrade kept all 4 experiments and 16 runs.
