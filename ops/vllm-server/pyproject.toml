@@ -7,7 +7,7 @@ name = "mrag-vllm-server"
 version = "0.0.1"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "vllm==0.33.0",
+    "vllm==0.34.0",
 ]
 
 # Only an environment for the server program, not a package to build
