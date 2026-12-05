@@ -190,3 +190,90 @@ def test_error_labels(args, label):
 def test_a_right_refusal_has_no_error_label():
     with pytest.raises(ValueError, match="is right"):
         m.error_label(answerable=False, refused=True, searched=False)
+
+
+# The expected values below are the outputs of the official scorers for these inputs, so the
+# rules stay checked in CI, where the official scorers are not downloaded
+@pytest.mark.parametrize(
+    ("dataset", "prediction", "reference", "em", "f1"),
+    [
+        ("musique", "the", "a", 1.0, 1.0),  # both empty after the clean-up
+        ("musique", "", ".", 1.0, 1.0),
+        ("qasper", "", ".", 1.0, 0.0),
+        ("2wikimultihopqa", "the", "a", 1.0, 0.0),
+        ("2wikimultihopqa", "yes it is", "yes", 0.0, 0.0),
+        ("musique", "yes it is", "yes", 0.0, 0.5),
+        ("mkqa", "en ett", "ett", 1.0, 1.0),  # Swedish articles
+        ("mkqa", "An apple", "apple", 0.0, 2 / 3),
+        ("mkqa", "", "the", 0.0, 0.0),
+        ("qasper", "An apple", "apple", 1.0, 1.0),
+    ],
+)
+def test_answer_rules_of_each_dataset(dataset, prediction, reference, em, f1):
+    rule = m.ANSWER_RULES.get(dataset, m.SQUAD)
+    # Only MuSiQue leaves unanswerable questions out of its mean answer scores
+    assert rule.answerable_only == (dataset == "musique")
+    assert m.exact_match(prediction, [reference], rule) == em
+    assert m.word_f1(prediction, [reference], rule) == pytest.approx(f1)
+
+
+@pytest.mark.parametrize(
+    ("prediction", "prediction_scale", "answer", "answer_type", "scale", "scores"),
+    [
+        ("0.2342", "", 23.42, "arithmetic", "percent", (0.0, 0.0)),  # not read as a percentage
+        ("0.0105", "", "1.05%", "arithmetic", "", (0.0, 0.0)),
+        ("23.42%", "", 23.42, "arithmetic", "percent", (1.0, 1.0)),
+        ("(12%)", "", -0.12, "arithmetic", "", (1.0, 1.0)),  # brackets make it negative
+        ([], "", ["b"], "span", "", (0.0, 0.0)),
+        ([], "", ["a"], "span", "", (1.0, 1.0)),  # "a" is an article, so both sides are empty
+        (
+            ["Banana", "apple"],
+            "",
+            ["apple", "banana"],
+            "multi-span",
+            "",
+            (0.0, 1.0),
+        ),  # sorted as text
+        ([5, "a b"], "", ["a b", "5"], "multi-span", "", (1.0, 1.0)),
+        ("(134)", "", -134, "arithmetic", "", (1.0, 1.0)),
+        ("1.5 million", "", 1.5, "arithmetic", "million", (1.0, 1.0)),
+        ("1,500", "thousand", 1500, "arithmetic", "thousand", (1.0, 1.0)),
+        ("1500", "", 1500, "arithmetic", "thousand", (0.0, 0.0)),  # the scale is missing
+        (["b", "a"], "", ["a", "b"], "multi-span", "", (1.0, 1.0)),
+        (["the a b"], "", ["a b c"], "span", "", (0.0, 0.67)),  # F1 rounded to two decimals
+        ("", "", "4", "count", "", (0.0, 0.0)),  # an empty text is no answer
+    ],
+)
+def test_tat_scores(prediction, prediction_scale, answer, answer_type, scale, scores):
+    assert m.tat_scores(prediction, prediction_scale, answer, answer_type, scale) == scores
+
+
+@pytest.mark.parametrize(
+    ("answer", "prediction", "answer_format", "score"),
+    [
+        ("Simile", "si", "String", 0.0),  # "simile" loses the letters of "mile": "s"
+        ("10 mm", "10", "Integer", 1.0),
+        ("https://example.org", "https://example.org/", "String", 0.0),  # links must be equal
+        ("45%", "0.45", "Float", 1.0),  # the same value as a percentage
+        ("3.14159", "3.14", "Float", 1.0),  # within 1%
+        (["1", "2"], "[1, 2]", "List", 1.0),
+        (["Alpha", "Beta"], "['alpha', 'beta', 'gamma']", "List", (2 / 3) ** 0.5),
+        ("Not answerable", "not answerable", "None", 1.0),
+    ],
+)
+def test_longdoc_scores(answer, prediction, answer_format, score):
+    assert m.longdoc_score(answer, prediction, answer_format) == pytest.approx(score)
+
+
+def test_longdoc_never_runs_the_answer_as_code():
+    # The official script would run this text with eval(). Here it stays text and scores 0
+    attack = "[__import__('os').getcwd()]"
+    assert m.longdoc_list(attack) == [attack]
+    assert m.longdoc_score(["a"], attack, "List") == 0.0
+
+
+def test_anls():
+    # Edit distance 1 over length 4: 0.75. Distance 2 over 4 is 0.5, at the threshold: 0
+    assert m.anls("abcd", "abce") == 0.75
+    assert m.anls("abcd", "abef") == 0.0
+    assert m.anls("", "") == 1.0

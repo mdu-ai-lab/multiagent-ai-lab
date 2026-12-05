@@ -4,6 +4,7 @@
 # made-up zero. The refusal scores give None for such a score instead. Where a dataset has
 # an official scorer, the matching function here is checked against it on the same answers
 
+import ast
 import json
 import math
 import random
@@ -16,14 +17,38 @@ from dataclasses import dataclass
 from decimal import MAX_EMAX, MIN_EMIN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from typing import Any, Literal
 
-# Answers: exact match and word F1 as in the SQuAD v1.1 scorer, which the scorers of QASPER,
-# MuSiQue and 2WikiMultihopQA build on
+# Answers: exact match and word F1. Each dataset is scored with the rules of its official
+# scorer. All of them start from the SQuAD v1.1 scorer and differ only in the points of
+# AnswerRule
 
 
-def normalize_answer(text: str) -> str:
-    # Lower case, no punctuation, no English articles, single spaces
+@dataclass(frozen=True)
+class AnswerRule:
+    # Words removed after lower case and punctuation. The MKQA scorer removes en and ett in
+    # Swedish
+    articles: str = r"\b(a|an|the)\b"
+    # MuSiQue and MKQA: when the answer or the reference is empty after the clean-up, F1 is 1
+    # if both are empty and 0 otherwise. SQuAD v1.1 and QASPER give 0
+    empty_agrees: bool = False
+    # 2WikiMultihopQA: when either side is yes, no or noanswer, F1 is 0 unless both are equal
+    yes_no: bool = False
+    # MuSiQue: the mean exact match and F1 count only answerable questions. The unanswerable
+    # ones are scored by the refusal metrics
+    answerable_only: bool = False
+
+
+SQUAD = AnswerRule()
+ANSWER_RULES = {
+    "musique": AnswerRule(empty_agrees=True, answerable_only=True),
+    "2wikimultihopqa": AnswerRule(yes_no=True),
+    "mkqa": AnswerRule(articles=r"\b(en|ett)\b", empty_agrees=True),
+}
+
+
+def normalize_answer(text: str, rule: AnswerRule = SQUAD) -> str:
+    # Lower case, no punctuation, no articles, single spaces
     text = "".join(char for char in text.lower() if char not in string.punctuation)
-    text = re.sub(r"\b(a|an|the)\b", " ", text)
+    text = re.sub(rule.articles, " ", text)
     return " ".join(text.split())
 
 
@@ -33,19 +58,23 @@ def references_of(references: Sequence[str]) -> Sequence[str]:
     return references
 
 
-def exact_match(prediction: str, references: Sequence[str]) -> float:
-    found = normalize_answer(prediction)
-    return max(float(found == normalize_answer(ref)) for ref in references_of(references))
+def exact_match(prediction: str, references: Sequence[str], rule: AnswerRule = SQUAD) -> float:
+    found = normalize_answer(prediction, rule)
+    return max(float(found == normalize_answer(ref, rule)) for ref in references_of(references))
 
 
-def word_f1(prediction: str, references: Sequence[str]) -> float:
+def word_f1(prediction: str, references: Sequence[str], rule: AnswerRule = SQUAD) -> float:
     def f1(reference: str) -> float:
-        predicted = normalize_answer(prediction).split()
-        expected = normalize_answer(reference).split()
-        same = sum((Counter(predicted) & Counter(expected)).values())
+        found, expected = normalize_answer(prediction, rule), normalize_answer(reference, rule)
+        if rule.yes_no and found != expected and {found, expected} & {"yes", "no", "noanswer"}:
+            return 0.0
+        predicted, wanted = found.split(), expected.split()
+        if rule.empty_agrees and not (predicted and wanted):
+            return float(predicted == wanted)
+        same = sum((Counter(predicted) & Counter(wanted)).values())
         if same == 0:
             return 0.0
-        precision, recall = same / len(predicted), same / len(expected)
+        precision, recall = same / len(predicted), same / len(wanted)
         return 2 * precision * recall / (precision + recall)
 
     return max(f1(ref) for ref in references_of(references))
@@ -221,6 +250,241 @@ def numeric_match(prediction: str, reference: str, language: str = "en") -> floa
             return float(rounded == expected.quantize(step, rounding=ROUND_HALF_UP))
         except InvalidOperation:
             return 0.0
+
+
+# TAT-DQA: the rules of the scorer in Doc2SoarGraph, the code the TAT-DQA authors released
+# for the dataset (tatqa_metric.py and tatqa_utils.py). It differs from the older TAT-QA
+# scorer: a plain number is not also read as a percentage and (12%) counts as negative. An
+# answer comes with its scale: "", thousand, million, billion or percent.
+# Every number is written with its scale as one value with four decimals, so 1.5 with scale
+# million matches 1500000. Spans of a list are sorted and joined into one text. F1 counts
+# shared words and is rounded to two decimals. For a calculation or a count F1 equals exact
+# match
+
+TAT_SCALES = {
+    "hundred": 100,
+    "thousand": 1000,
+    "million": 1000000,
+    "billion": 1000000000,
+    "percent": 0.01,
+}
+TAT_NOT_IN_NUMBER = "'\"\\$€£¥%(),[]"
+TAT_NUMBER = re.compile(r"([+-]?\d+(\.\d+)?)|([+-]?\.\d+)")
+
+
+def tat_scale(text: str) -> float:
+    # The first scale word found in the text. 1 when there is none. Kept as int where it is one
+    # so that a value prints as the official scorer prints it, for example 5 and not 5.0
+    return next((value for word, value in TAT_SCALES.items() if word in text.lower()), 1)
+
+
+def tat_is_number(text: str) -> bool:
+    # A number, maybe followed by a scale word: 1023 or 1 million
+    words = " ".join(
+        "".join(char for char in word if char not in TAT_NOT_IN_NUMBER) for word in text.split()
+    ).split()
+    try:
+        value = float(words[0]) if words else math.nan
+    except ValueError:
+        return False
+    return not math.isnan(value) and (len(words) < 2 or tat_scale(words[1]) != 1)
+
+
+def tat_number(text: str) -> float | None:
+    # The first number with the first scale word after a number. (134) is -134 and 12% is 0.12
+    found = TAT_NUMBER.findall("".join(char for char in text if char not in TAT_NOT_IN_NUMBER))
+    if not found or not found[0][0]:
+        return None
+    raw = found[0][0]
+    value: float = float(raw) if "." in raw else int(raw)
+    scale = next((tat_scale(m.group(0)) for m in re.finditer(r"[\d.]+\s?[a-zA-Z]+", text)), 1)
+    negative = -1 if re.search(r"\([\d.\s%]+\)", text.strip()) else 1
+    percent = 0.01 if re.search(r"[\d.\s]+%", text.strip()) else 1
+    return round(value * scale * negative * percent, 4)
+
+
+def tat_normalize(text: str) -> str:
+    # Word by word: lower case, no punctuation unless the word is a number, numbers as values,
+    # no English articles
+    words = []
+    for word in text.split(" "):
+        word = word.lower()
+        if not tat_is_number(word):
+            word = "".join(char for char in word if char not in string.punctuation)
+        if tat_is_number(word):
+            word = str(tat_number(word))
+        word = " ".join(re.sub(r"\b(a|an|the)\b", " ", word).split())
+        if word.strip():
+            words.append(word)
+    return " ".join(words).strip()
+
+
+def tat_text(answers: list[Any], scale: str) -> str:
+    # One text for all spans of an answer, sorted as text, with the scale applied to numbers.
+    # Empty when a number cannot be written, as in the official scorer
+    texts = []
+    try:
+        for answer in sorted(answers, key=str):
+            text = str(answer)
+            value = tat_number(text) if tat_is_number(text) else None
+            if value is not None:
+                number = value if "%" in text else round(value, 2) * tat_scale(scale)
+                text = f"{number:.4f}"
+            elif scale:
+                text = f"{text} {scale}"
+            texts.append(text)
+    except (ValueError, TypeError, ArithmeticError):
+        return ""
+    return " ".join(texts)
+
+
+def tat_pair(prediction: str, reference: str) -> tuple[float, float]:
+    found, expected = tat_normalize(prediction), tat_normalize(reference)
+    predicted, wanted = set(found.split()), set(expected.split())
+    same = len(predicted & wanted)
+    precision = same / len(predicted) if predicted else 1.0
+    recall = same / len(wanted) if wanted else 1.0
+    f1 = 0.0 if precision == recall == 0 else 2 * precision * recall / (precision + recall)
+    # Rounded as numpy rounds: half to even on the value times 100
+    return float(found == expected), round(f1 * 100) / 100
+
+
+def tat_scores(
+    prediction: str | list[Any], prediction_scale: str, answer: Any, answer_type: str, scale: str
+) -> tuple[float, float]:
+    # Exact match and F1 of one question. Only an empty text counts as no answer
+    if prediction == "":
+        return 0.0, 0.0
+    if answer_type in ("span", "multi-span"):
+        gold = list(answer)
+    else:
+        gold = [str(int(answer) if answer_type == "count" else answer)]
+    predicted = prediction if isinstance(prediction, list) else [prediction]
+    em, f1 = tat_pair(tat_text(predicted, prediction_scale), tat_text(gold, scale))
+    return em, em if answer_type in ("arithmetic", "count") else f1
+
+
+# LongDocURL: the rules of utils_score_v3.py of the authors. A whole number must be equal. A
+# decimal may differ by 1% or be the same value as a percentage. Text gets ANLS. A list gets
+# the mean ANLS of its reference items, lowered when the answer lists more items. The
+# official script reads a list with eval(), which runs the text of the answer as code. Here
+# it is read with ast.literal_eval, so only a plain list of values counts as a list
+
+LONGDOC_UNITS = (
+    "kg", "mm", "m", "meters", "acres", "minutes", "mile", "miles", "million", "thousand",
+    "billion",
+)  # fmt: skip
+LONGDOC_EXACT_ONLY = (
+    r"\b\d+(-\d+|\s\d+)?\b",  # a telephone number
+    r"\b\d{4}[-\s]\d{2}[-\s]\d{2}\b",  # YYYY-MM-DD
+    r"\b\d{4}[-\s]\d{2}\b",  # YYYY-MM
+    r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}",  # an e-mail address
+)
+
+
+def longdoc_clean(value: Any) -> str:
+    text = str(value).lower().strip().replace(",", "")
+    for unit in LONGDOC_UNITS:
+        if text.endswith(unit):
+            # rstrip drops every trailing letter that is in the unit, as the official script
+            text = text.rstrip(unit).strip()
+    text = re.sub(r"\s*\([^)]*\)", "", text).strip()
+    text = re.sub(r"^['\"]|['\"]$", "", text).strip()
+    return text.lstrip("$").strip().lstrip("£").strip().rstrip("%").strip()
+
+
+def longdoc_exact_only(text: str) -> bool:
+    # Links, code files, page names, times, dates, phone numbers and e-mail addresses
+    return (
+        "https://" in text
+        or text.endswith((".py", "ipynb"))
+        or text.startswith("page")
+        or "a.m." in text
+        or "p.m." in text
+        or any(re.fullmatch(pattern, text) for pattern in LONGDOC_EXACT_ONLY)
+    )
+
+
+def anls(reference: str, prediction: str, threshold: float = 0.5) -> float:
+    # 1 minus the edit distance in characters over the longer length. 0 at or below threshold
+    length = max(len(reference.upper()), len(prediction.upper()))
+    value = 1.0 - (0.0 if length == 0 else edit_distance(reference, prediction) / length)
+    return 0.0 if value <= threshold else value
+
+
+def longdoc_float_equal(reference: str, prediction: str) -> bool:
+    def decimals(value: float) -> int:
+        text = str(value)
+        return len(text.split(".")[-1]) if "." in text else 3
+
+    expected = float(reference.strip().rstrip("%").strip())
+    try:
+        found = float(prediction.strip().rstrip("%").strip())
+    except ValueError:
+        return False
+    for item in (expected / 100, expected, expected * 100):
+        if math.isclose(item, found, rel_tol=0.01):
+            return True
+        places = max(min(decimals(found), decimals(item)), 2)
+        if round(found, places) == round(item, places):
+            return True
+    return False
+
+
+def longdoc_list(value: Any) -> list[Any]:
+    if isinstance(value, str) and value.startswith("["):
+        try:
+            value = ast.literal_eval(value)
+        except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+            pass
+    items = value if isinstance(value, list) else [value]
+    if items and isinstance(items[0], dict):
+        # A list of records: the values of each record joined with "-"
+        items = [
+            "-".join(str(v) for v in item.values()) if isinstance(item, dict) else item
+            for item in items
+        ]
+    return items
+
+
+def longdoc_is_float(text: str) -> bool:
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def longdoc_score(answer: Any, prediction: Any, answer_format: str) -> float:
+    if answer_format == "Integer":
+        expected: int | str = longdoc_clean(answer)
+        found: int | str = longdoc_clean(prediction)
+        try:
+            expected = int(expected)
+        except ValueError:
+            pass
+        try:
+            found = int(found)
+        except ValueError:
+            found = ""
+        return float(expected == found)
+    if answer_format == "Float":
+        try:
+            return float(longdoc_float_equal(longdoc_clean(answer), longdoc_clean(prediction)))
+        except ValueError:
+            return 0.0
+    if answer_format in ("String", "None"):
+        expected, found = longdoc_clean(answer), longdoc_clean(prediction)
+        return float(expected == found) if longdoc_exact_only(expected) else anls(expected, found)
+    wanted, given = longdoc_list(answer), longdoc_list(prediction)
+    if not given:
+        return 0.0
+    wanted = [longdoc_clean(item) for item in wanted]
+    given = [longdoc_clean(item) for item in given]
+    if longdoc_is_float(wanted[0]) or longdoc_exact_only(wanted[0]):
+        return float("-".join(wanted) == "-".join(given))
+    best = [max(anls(str(w), str(g)) for g in given) for w in wanted]
+    return float(sum(best) / len(wanted) * min(1, len(wanted) / len(given)) ** 0.5)
 
 
 # Refusal: a refusal is the positive class. Precision: refusals that were right. Recall:

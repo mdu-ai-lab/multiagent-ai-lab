@@ -81,14 +81,18 @@ def root(tmp_path):
                 "_id": f"w{number}",
                 "question": f"Q{number}",
                 "answer": "A",
+                "answer_id": "Q1" if number == 0 else "Q9",
                 "type": "compositional",
                 "supporting_facts": [[title, 0]],
                 "context": [[title, ["text."]], ["Distractor", ["other."]]],
             }
         )
-    wiki_path = tmp_path / "2wikimultihopqa/data/data/dev.json"
+    wiki_path = tmp_path / "2wikimultihopqa/data_ids/data_ids/dev.json"
     wiki_path.parent.mkdir(parents=True)
     wiki_path.write_text(json.dumps(wiki))
+    # Q1 has another name and the answer itself, Q9 has no entry
+    aliases = {"Q_id": "Q1", "aliases": ["A", "Alpha"], "demonyms": ["Alphan"]}
+    write_jsonl(wiki_path.parent / "id_aliases.json", [aliases])
     # ScandiQA: the same article in both official files
     for name, number in (("val.jsonl", 1), ("test.jsonl", 2)):
         write_jsonl(
@@ -183,6 +187,14 @@ def test_2wiki_questions_sharing_an_answer_article_stay_together(root):
     assert items["2wikimultihopqa:w5"].group == "w5"
 
 
+def test_2wiki_answers_hold_the_aliases_the_official_scorer_accepts(root):
+    sets = eval_sets.build_dataset("2wikimultihopqa", root)
+    items = {item.id: item for item in sets["dev"] + sets["test"]}
+    # The answer first, then its other names once each
+    assert items["2wikimultihopqa:w0"].answers == ["A", "Alpha", "Alphan"]
+    assert items["2wikimultihopqa:w1"].answers == ["A"]
+
+
 def made_up_multi_hop(seed):
     # 300 questions with two answer articles each from a pool of 120 and three distractors
     # from the same pool, so groups form and distractors cross between them
@@ -265,6 +277,27 @@ def test_mkqa_takes_the_scandiqa_side_and_keeps_the_same_text_together(tmp_path)
     # mkqa:1 is linked by its id only (other text), mkqa:999 by its text only (other id)
     assert split["mkqa:1"] == split["mkqa:999"] == side("scandiqa-sv", title)
     assert split["mkqa:2"] == split[f"mkqa:{other}"]
+
+
+def test_mkqa_references_follow_the_official_scorer(tmp_path):
+    # An answer without text stands for no answer: "" as mkqa_eval.py reads it
+    rows = [
+        mkqa_row(1, "Vem?") | {"answers": {"sv": [{"type": "unanswerable", "text": None}]}},
+        mkqa_row(2, "Hur?") | {"answers": {"sv": [{"type": "long_answer", "text": None}]}},
+        mkqa_row(3, "Var?")
+        | {"answers": {"sv": [{"type": "entity", "text": "Paris", "aliases": ["Paree", "Paris"]}]}},
+    ]
+    (tmp_path / "mkqa").mkdir()
+    with gzip.open(tmp_path / "mkqa" / "mkqa.jsonl.gz", "wt", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(row) + "\n" for row in rows)
+    write_jsonl(tmp_path / "scandiqa-sv/val.jsonl", [])
+    write_jsonl(tmp_path / "scandiqa-sv/test.jsonl", [])
+    sets = eval_sets.build_dataset("mkqa", tmp_path)
+    items = {item.id: item for item in sets["dev"] + sets["test"]}
+    assert (items["mkqa:1"].answers, items["mkqa:1"].answerable) == ([""], False)
+    assert (items["mkqa:2"].answers, items["mkqa:2"].answerable) == ([""], False)
+    assert items["mkqa:2"].meta["answer_types"] == "long_answer"
+    assert (items["mkqa:3"].answers, items["mkqa:3"].answerable) == (["Paris", "Paree"], True)
 
 
 def test_tatdqa_leaves_out_dev_pages_of_a_report_in_test(tmp_path):

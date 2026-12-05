@@ -31,7 +31,7 @@
 | Content | 2,325 questions over 396 English PDFs of 51 to 149 pages (median 78) of 8 types, for example research reports, manuals, books, theses and meeting minutes. Each question has its answer, answer format, evidence pages and evidence types (text, layout, figure, table) |
 | Use | Document Q&A, retrieval, figures and tables (steps 4.3, 5.5) |
 | Pool for 2.2 | All 2,325 questions (one public set, no official split) |
-| Official scorer | Not checked yet (2.3) |
+| Official scorer | utils/utils_score_v3.py of GitHub dengc2023/LongDocURL at commit df8f044d84cb. The repo states no licence, so the file is downloaded for the check and not copied. It reads list answers with eval(), which runs the answer text as code, so it is never run on model answers. eval_metrics.py follows its rules and reads lists without running them. It gives the same scores on 4,005 answers made from the dev references (checked 5 December 2026). The repo also holds a step that shortens answers with a model before scoring (eval/extract_concise_answer_from_vllm.py). That step is not part of the check |
 | Limits | English only. The questions and answers were made by a semi-automated pipeline and then checked automatically and by people (paper sections 3.2 and 3.3) |
 
 ## QASPER
@@ -44,7 +44,7 @@
 | Content | Dev: 1,005 questions over 281 research papers. Test: 1,451 questions over 416 papers. Each answer has its evidence paragraphs. 60 dev and 79 test questions are marked unanswerable by every annotator |
 | Use | Document Q&A and refusal (steps 5.5, 6.1, 6.4) |
 | Pool for 2.2 | Dev and test |
-| Official scorer | qasper_evaluator.py in the test archive |
+| Official scorer | qasper_evaluator.py in the test archive. eval_metrics.py gives the same answer F1 on 12,070 answers made from the dev references and the same reference answers for all 1,005 dev questions (checked 5 December 2026) |
 | Limits | Research papers only. The full text comes as parsed paragraphs. The PDFs are not part of the download |
 
 ## TAT-DQA
@@ -57,7 +57,7 @@
 | Content | Dev: 1,644 questions over 274 financial report documents. Test (with the answers released in January 2024): 1,663 questions over 277 documents. Answer types: arithmetic, span, multi-span and count |
 | Use | Tables and calculations (steps 11.1, 11.4) |
 | Pool for 2.2 | Dev and test. The official dev and test sets hold pages of the same 98 annual reports. The official test set stays whole (1,663 questions) and dev keeps only the 216 questions from the 22 reports that are not in test |
-| Official scorer | Not checked yet (2.3) |
+| Official scorer | None in the TAT-DQA repo. Its README points to Doc2SoarGraph as the source code for the dataset, so its scorer is used: tatqa_metric.py and tatqa_utils.py of GitHub fengbinzhu/Doc2SoarGraph at commit 71a027158499 (MIT licence). It scores the answer together with its scale (thousand, million, billion, percent). It differs from the older TAT-QA scorer: a plain number is not also read as a percentage and (12%) counts as negative. eval_metrics.py gives the same scores on 1,829 answers made from the dev references (checked 5 December 2026). Whether the TAT-DQA paper used exactly this file was not checked |
 | Limits | Financial reports only. Google Drive addresses can change. The pinned SHA-256 shows any change |
 
 ## CORD
@@ -70,7 +70,7 @@
 | Content | 100 validation and 100 test receipt images, each with its ground truth JSON (items, prices, totals) |
 | Use | Extraction and OCR (steps 3.3, 10.2, 10.3) |
 | Pool for 2.2 | Validation (dev and the few-shot examples) and test |
-| Official scorer | Not checked yet (2.3) |
+| Official scorer | None in the authors' GitHub repo clovaai/cord (checked 5 December 2026). Field accuracy with its Wilson interval comes from eval_metrics.py |
 | Limits | Indonesian receipts. 100 test receipts give wide confidence intervals |
 
 ## GovReport
@@ -103,13 +103,13 @@
 
 | Item | Detail |
 |---|---|
-| Source | Dropbox link in the README of GitHub Alab-NII/2wikimultihop (data.zip) |
+| Source | Dropbox link in the README of GitHub Alab-NII/2wikimultihop (data_ids.zip, the version with answer ids) |
 | Licence | Apache 2.0 (licence file of the authors' GitHub repo). Built from Wikipedia and Wikidata |
-| Files | data.zip (246 MB) with train, dev and test |
+| Files | data_ids.zip (259 MB) with train, dev, test and id_aliases.json. Its dev rows equal those of the first release (data.zip) and add answer_id, evidences_id and entity_ids |
 | Content | Dev: 12,576 questions with answers, supporting facts and evidence triples, of 4 types (compositional, comparison, bridge comparison, inference). The test file has no answers (0 of 12,576) |
 | Use | GraphRAG (steps 9A.3, 9A.5) |
 | Pool for 2.2 | Dev only. Split by groups of questions that share a supporting Wikipedia article (rule in 2.2): dev 2,051 and test 10,061. 464 dev questions are left out because they show an article that answers a test question |
-| Official scorer | In the authors' GitHub repo (checked in 2.3) |
+| Official scorer | 2wikimultihop_evaluate_v1.1.py of the authors' GitHub repo at commit 13800e5be57d. It also accepts the other names of each answer from id_aliases.json, so the test sets hold them: 7,058 of the 12,112 questions in dev and test accept more than one answer. eval_metrics.py gives the same scores on 24,622 answers made from the dev references and the same reference answers for all 2,051 dev questions (checked 5 December 2026) |
 | Limits | Dropbox addresses can change. The pinned SHA-256 shows any change. Distractor passages repeat across almost all questions, so 8,274 test questions still share a distractor passage with dev. No article that answers a test question appears in dev |
 
 ## MuSiQue
@@ -122,7 +122,7 @@
 | Content | MuSiQue-Ans dev: 2,417 answerable questions. MuSiQue-Full dev: 4,834 questions, half of them unanswerable. The test files have no answers |
 | Use | GraphRAG and refusal on multi-hop questions (steps 9A.5, 6.4) |
 | Pool for 2.2 | Dev only (MuSiQue-Full). Split by groups of questions that share a supporting Wikipedia article, both twins of a question together (rule in 2.2): dev 382 and test 3,868 rows. 584 dev rows are left out because they show an article that answers a test question. Evidence is the number (idx) of each supporting paragraph |
-| Official scorer | evaluate_v1.0.py in the authors' GitHub repo (checked in 2.3) |
+| Official scorer | metrics/answer.py, the answer metric of evaluate_v1.0.py, of the authors' GitHub repo at commit 922ac98f19a2. The mean answer exact match and F1 count only the answerable questions. eval_metrics.py gives the same scores on 2,302 answers made from the 191 answerable dev questions and the same reference answers for them (checked 5 December 2026). The answerability and support scores of evaluate_v1.0.py are not part of the check |
 | Limits | The authors warn that some single-hop questions also appear in the training sets of the datasets MuSiQue was built from. Distractor passages repeat across questions, so 2,168 test rows still share a distractor passage with dev. No article that answers a test question appears in dev |
 
 ## LibriSpeech (clean and other, dev and test)
@@ -161,7 +161,7 @@
 | Content | Val: 500 and test: 500 Swedish questions, each with a Wikipedia passage and the answer span. 211 val and 210 test passages do not hold the answer (has_answer false). The card states 750 and 749. The files hold 500 each |
 | Use | Document Q&A and refusal in Swedish (steps 6.1, 6.4) |
 | Pool for 2.2 | Val and test |
-| Official scorer | Not checked yet (2.3) |
+| Official scorer | None in the authors' GitHub repo alexandrainst/ScandiQA (checked 5 December 2026). Exact match and F1 come from eval_metrics.py with the SQuAD v1.1 rules |
 | Limits | The passages were machine-translated from English Wikipedia (the dataset's code calls DeepL and Google Translate). The questions and answers come from MKQA and were translated by people. It tests translated Swedish, not text first written in Swedish |
 
 ## Belebele (Swedish part)
@@ -187,7 +187,7 @@
 | Content | 10,000 questions, each with its Swedish wording and Swedish answers. 1,427 have the answer type unanswerable. The other types: entity (4,218), long answer (1,815), date (1,174), number (485), number with unit (394), short phrase (349) and yes or no (138) |
 | Use | Questions without documents and refusal in Swedish (steps 2.4, 6.4) and later web search (Phase 8) |
 | Pool for 2.2 | All 10,000 (one public set). ScandiQA uses the same questions, so a question that is also in ScandiQA takes the side of its ScandiQA article. Questions with the same Swedish text stay on one side |
-| Official scorer | mkqa_eval.py in the authors' GitHub repo (checked in 2.3) |
+| Official scorer | mkqa_eval.py and mkqa_eval_util.py at commit f964fe1bac4d. In Swedish it removes the articles en and ett. An answer without text (unanswerable or long answer) has the reference "", which stands for no answer. A question whose only reference is "" counts as not answerable. The test sets follow both rules: 667 dev and 2,575 test questions expect no answer (323 and 1,200 of them need a long answer). eval_metrics.py gives the same scores on 23,626 answers made from the dev references and the same reference answers and answerable flags for all 1,968 dev questions (checked 5 December 2026). The no-answer threshold of mkqa_eval.py is not part of the check |
 | Limits | No documents: it tests knowledge and refusal, not reading. The questions come from Natural Questions in English and were translated by people |
 
 ## SweFAQ

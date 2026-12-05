@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from mrag.config import PROJECT_ROOT, get_settings
 from mrag.eval_data import CATALOG_FILE, sha256_of
 
-BUILDER_VERSION = "3"
+BUILDER_VERSION = "4"
 MANIFEST_FILE = PROJECT_ROOT / "configs" / "eval" / "testsets.json"
 SPLIT_SALT = "mrag-split-1"
 REGRESSION_SALT = "mrag-regression-1"
@@ -471,8 +471,16 @@ def peersum(root: Path) -> Iterator[Item]:
 
 
 def wikimultihop(root: Path) -> Iterator[Item]:
-    path = root / "2wikimultihopqa" / "data" / "data" / "dev.json"
+    # The authors' version with answer ids. Its alias file gives the other names of an answer,
+    # which the official scorer 2wikimultihop_evaluate_v1.1.py also accepts
+    folder = root / "2wikimultihopqa" / "data_ids" / "data_ids"
+    path = folder / "dev.json"
     rows = json.loads(path.read_text(encoding="utf-8"))
+    aliases: dict[str, set[str]] = {}
+    with (folder / "id_aliases.json").open(encoding="utf-8") as handle:
+        for text in handle:
+            entry = json.loads(text)
+            aliases[entry["Q_id"]] = set(entry["aliases"] + entry["demonyms"])
     splits = article_split(
         "2wikimultihopqa",
         {row["_id"]: {title for title, _ in row["supporting_facts"]} for row in rows},
@@ -492,7 +500,10 @@ def wikimultihop(root: Path) -> Iterator[Item]:
             group=group,
             question=row["question"],
             source=Source(path=relative(root, path), locator=row["_id"]),
-            answers=[row["answer"]],
+            answers=[
+                row["answer"],
+                *sorted(aliases.get(row["answer_id"], set()) - {row["answer"]}),
+            ],
             evidence=[f"{title}#{sentence}" for title, sentence in row["supporting_facts"]],
             meta={"type": row["type"]},
         )
@@ -610,10 +621,13 @@ def mkqa(root: Path) -> Iterator[Item]:
         split = sides.get(group) or hashed_split("mkqa", group.removeprefix("id:"))
         found = row["answers"]["sv"]
         kinds = [answer["type"] for answer in found]
+        # The references as the official mkqa_eval.py reads them. When an answer has no text
+        # (an unanswerable question or one that needs a long answer) the reference is "",
+        # which stands for no answer
         answers: list[JsonValue] = []
         for answer in found:
-            for text in [answer.get("text"), *answer.get("aliases", [])]:
-                if text and text not in answers:
+            for text in [answer.get("text") or "", *answer.get("aliases", [])]:
+                if text not in answers:
                     answers.append(text)
         yield Item(
             id=f"mkqa:{key}",
@@ -626,7 +640,10 @@ def mkqa(root: Path) -> Iterator[Item]:
             question=row["queries"]["sv"],
             source=Source(path=relative(root, path), locator=key),
             answers=answers,
-            answerable="unanswerable" not in kinds,
+            # As mkqa_eval.py decides it: only "" as reference means no answer is expected,
+            # so a question that needs a long answer also expects a refusal here. Its answer
+            # types still show long_answer
+            answerable=answers != [""],
             meta={"answer_types": "|".join(kinds)},
         )
 

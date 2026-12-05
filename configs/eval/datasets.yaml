@@ -4,10 +4,13 @@
 # hash_from tells where a SHA-256 comes from:
 #   source    the source publishes it (the Git LFS hash of a Hugging Face file)
 #   measured  the source publishes no SHA-256, so it was measured once by streaming the file on
-#             20 November 2026. Every later download must match it
+#             20 November 2026 (the official scorers and the 2WikiMultihopQA id files on
+#             5 December 2026). Every later download must match it
 # Hugging Face addresses name a fixed revision, so the files behind them cannot change.
 # Only the files the evaluation needs are listed: no training splits and no ready-made page
 # images. unpack: true unpacks an archive into a folder of the same name without its ending.
+# Files under scorer/ are the official scorer of a dataset, kept only to check that
+# eval_metrics.py gives the same numbers. They are never run on model answers.
 
 datasets:
   - name: longdocurl
@@ -32,6 +35,13 @@ datasets:
         sha256: 0cfc0984417f7a3d309c68a9afd9243768bf5767b1132860846ab4a5d940d8ab
         hash_from: source
         unpack: true
+      # The scoring rules of the authors' GitHub repo dengc2023/LongDocURL, which states no
+      # licence. Downloaded for the check only, never copied into this repo
+      - path: scorer/utils_score_v3.py
+        url: https://raw.githubusercontent.com/dengc2023/LongDocURL/df8f044d84cb839b36e9f3f69b24d8c68a3d310e/utils/utils_score_v3.py
+        size: 10318
+        sha256: 24b2d164affb6c225e9ba86f30e9eb8f1f5f0315d36a31a39f22ad2145ef4175
+        hash_from: measured
 
   - name: qasper
     title: QASPER
@@ -81,6 +91,18 @@ datasets:
         sha256: 83c3baf38102fe5b17041efe41ea770912e6afa32eb603fece5337318259ffc8
         hash_from: measured
         unpack: true
+      # The TAT-DQA repo has no scorer. Its README points to Doc2SoarGraph as the source code
+      # for the dataset (GitHub fengbinzhu/Doc2SoarGraph, MIT licence). These are its scorer
+      - path: scorer/tatqa_metric.py
+        url: https://raw.githubusercontent.com/fengbinzhu/Doc2SoarGraph/71a02715849942b79c1f74934a139e4b56fc6826/tatqa_metric.py
+        size: 16001
+        sha256: dfca76b510de264ecd0bbad70356ee4aabef95014cb50cd273c8cc3189962d88
+        hash_from: measured
+      - path: scorer/tatqa_utils.py
+        url: https://raw.githubusercontent.com/fengbinzhu/Doc2SoarGraph/71a02715849942b79c1f74934a139e4b56fc6826/tatqa_utils.py
+        size: 5377
+        sha256: a3af9c8110ec800b4247e54c0bbaebe3443ba0eeab75203d500bcb1c3a2b69e5
+        hash_from: measured
 
   - name: cord
     title: CORD
@@ -144,13 +166,20 @@ datasets:
     licence: Apache-2.0
     licence_source: https://github.com/Alab-NII/2wikimultihop
     files:
-      # The official dev set holds the answers. The test set has none
-      - path: data.zip
-        url: https://www.dropbox.com/s/npidmtadreo6df2/data.zip?dl=1
-        size: 246135840
-        sha256: e8e57c0aafc4a26d41131e320ebb5afb6f2aca86b8a6e6611b08f52033cb7d04
+      # The authors' version with answer ids: the same rows as their first release plus
+      # answer_id and id_aliases.json, the other names of each answer. The official dev set
+      # holds the answers. The test set has none
+      - path: data_ids.zip
+        url: https://www.dropbox.com/s/7ep3h8unu2njfxv/data_ids.zip?dl=1
+        size: 259216602
+        sha256: 664013d34f169ed5223aedde0c8f013ac6be9568426966319240f722867c5b2d
         hash_from: measured
         unpack: true
+      - path: scorer/2wikimultihop_evaluate_v1.1.py
+        url: https://raw.githubusercontent.com/Alab-NII/2wikimultihop/13800e5be57df1b4040b9b1588c6c811779e69e9/2wikimultihop_evaluate_v1.1.py
+        size: 8575
+        sha256: 7c09ee2ec98c7ecb57df79eb68dba22eb381ab58d50e730dfcefafb4dda31458
+        hash_from: measured
 
   - name: musique
     title: MuSiQue
@@ -164,6 +193,17 @@ datasets:
         sha256: 98f839bf2fd5319f5c688aed77901a6d5c30b3b9f9f691ab9a8ecafb045ee0cd
         hash_from: measured
         unpack: true
+      # The answer metric that evaluate_v1.0.py of the authors' repo uses
+      - path: scorer/metrics/answer.py
+        url: https://raw.githubusercontent.com/StonyBrookNLP/musique/922ac98f19a201998dbdae6d7f2887a5258dbdeb/metrics/answer.py
+        size: 2837
+        sha256: 10368f619b4d5ef5d83748c05a96c0afd332a14ab5c010740c98d58dfaefe974
+        hash_from: measured
+      - path: scorer/metrics/metric.py
+        url: https://raw.githubusercontent.com/StonyBrookNLP/musique/922ac98f19a201998dbdae6d7f2887a5258dbdeb/metrics/metric.py
+        size: 628
+        sha256: c858d1bfda2f0b005065e87a402cd2f82154eb7eed5916845ae130759cc3a299
+        hash_from: measured
 
   - name: librispeech
     title: LibriSpeech (clean and other, dev and test)
@@ -284,6 +324,18 @@ datasets:
         url: https://raw.githubusercontent.com/apple/ml-mkqa/f964fe1bac4d580cee3d4928572df1f676f8e656/dataset/mkqa.jsonl.gz
         size: 11903948
         sha256: f77ac6bf6306e98816c5c047880db71a3c67d2f1491b169896d63e9bb14ef3d3
+        hash_from: measured
+      # The official scorer of the same commit: mkqa_eval.py reads the references and
+      # mkqa_eval_util.py scores the text
+      - path: scorer/mkqa_eval.py
+        url: https://raw.githubusercontent.com/apple/ml-mkqa/f964fe1bac4d580cee3d4928572df1f676f8e656/mkqa_eval.py
+        size: 12579
+        sha256: 48a455081e8b8f3f78ef9b2503189fa349527f60630dad034116379d1b19b0ab
+        hash_from: measured
+      - path: scorer/mkqa_eval_util.py
+        url: https://raw.githubusercontent.com/apple/ml-mkqa/f964fe1bac4d580cee3d4928572df1f676f8e656/mkqa_eval_util.py
+        size: 9730
+        sha256: dbf1d6971be1325e3b96d06aaa5c8bd2215411a15b01dac1506fdd18f4abc25e
         hash_from: measured
 
   - name: swefaq
