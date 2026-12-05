@@ -16,7 +16,7 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
-- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 448 tests.
+- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 449 tests.
 - The 2WikiMultihopQA and MuSiQue test sets are split by groups of questions that share a supporting Wikipedia article, so no article that answers a test question is seen in dev. MuSiQue evidence names the paragraph number. The fresh set builder stops when no row is marked correct.
 - Plan: the test sets keep the official splits where dev and test share no document and are otherwise split by document with a fixed hash. A regression set of up to 400 dev questions per dataset serves the checks after each change.
 - Plan and docs: Swedish is evaluated in v1 (Q6). The MKQA data licence is CC BY-SA 3.0 as its authors state.
@@ -25,11 +25,13 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - Plan: the judge gets three reliability tests. Two more test sets are planned: fresh questions over recent public documents and questions over the group's own documents.
 - Plan and docs: the licences of the evaluation datasets are recorded as read at their sources on 20 November 2026. MuSiQue is CC BY 4.0. SPACE states no licence for its data.
 - Plan: the latest version tag now reads v0.1.1, also on the dashboard.
+- Updates: fastapi 0.165.0, markdown-it-py 4.3.0, openai 3.60.0, pydantic-settings 2.16.3, PyYAML 6.0.4, ruff 0.17.6, spaces 0.53.0, SQLAlchemy 2.1.9 and transformers 5.24.1. vLLM stays at 0.33.0 until a new version is smoke-tested on the Kaggle GPU. Dependabot no longer proposes vLLM minor versions.
 
 ### Fixed
 
 - The MLflow import of a result bundle that was cut off midway is done again instead of being skipped.
 - The evaluation gate counts a score only when it was made on the current version of the test set, so an old score cannot keep a limit green.
+- The package version reads 0.1.1 like the newest release. A test checks that the package version, the newest changelog version and the plan's latest tag agree. The plan and the dashboard show v0.1.1.
 
 ## [0.1.1] - 2026-12-05
 

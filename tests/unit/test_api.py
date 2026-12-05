@@ -5,6 +5,7 @@
 import json
 import re
 import time
+import tomllib
 from importlib.metadata import PackageNotFoundError
 
 import anyio
@@ -14,7 +15,7 @@ from sqlalchemy import select
 
 from mrag import api, auth, db, prompts, service, tracing
 from mrag.api import app
-from mrag.config import Settings
+from mrag.config import PROJECT_ROOT, Settings
 from mrag.harness import loop
 from mrag.llm_client import ModelUnavailableError, load_models
 
@@ -82,7 +83,8 @@ def test_health():
 
 def test_version():
     data = client.get("/v1/version").json()
-    assert data["package"] == "0.1.0"
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text())["project"]
+    assert data["package"] == project["version"]
     assert data["profile"] == "mac"
     assert re.fullmatch(r"[0-9a-f]{40}|unknown", data["git_commit"])
     assert re.fullmatch(r"p-[0-9a-f]{12}", data["pipeline_version"])

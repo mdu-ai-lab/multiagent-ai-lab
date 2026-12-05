@@ -3,6 +3,7 @@
 
 import json
 import re
+import tomllib
 
 import pytest
 
@@ -50,6 +51,16 @@ def test_the_real_state_diagram_and_changelog_are_read():
     assert releases[0].title == "[Unreleased]"
     # Unreleased is empty right after a version is recorded, so look at all versions
     assert any(release.sections.get("Added") for release in releases)
+
+
+def test_the_package_version_is_the_newest_release():
+    # The app shows the package version, so a release must raise it before its tag. The
+    # newest version in the changelog, the plan's latest tag and pyproject.toml must agree
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text())["project"]
+    titles = [release.title for release in site_build.read_changelog(CHANGELOG)]
+    newest = next(re.match(r"\[(\d+\.\d+\.\d+)\]", t) for t in titles if t != "[Unreleased]")
+    assert project["version"] == newest.group(1)
+    assert site_build.read_state(PLAN)["Latest version tag"] == f"v{project['version']}"
 
 
 def test_results_are_grouped_and_ordered(tmp_path):
