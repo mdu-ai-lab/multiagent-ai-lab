@@ -5,6 +5,14 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+### Fixed
+
+- The package version reads 0.1.1 like the newest release. A test checks that the package version, the newest changelog version and the plan's latest tag agree. The plan and the dashboard show v0.1.1.
+
+### Changed
+
+- Updates: fastapi 0.165.0, markdown-it-py 4.3.0, openai 3.60.0, pydantic-settings 2.16.3, PyYAML 6.0.4, ruff 0.17.6, spaces 0.53.0, SQLAlchemy 2.1.9 and transformers 5.24.1. vLLM stays at 0.33.0 until a new version is smoke-tested on the Kaggle GPU. Dependabot no longer proposes vLLM minor versions.
+
 ## [0.1.1] - 2026-12-05
 
 ### Security

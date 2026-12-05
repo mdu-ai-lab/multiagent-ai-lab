@@ -1,6 +1,6 @@
 [project]
 name = "multiagent-ai-lab"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local multi-agent RAG platform for the MDU group"
 readme = "README.md"
 license = "Apache-2.0"
@@ -48,7 +48,7 @@ dev = [
     "mypy==2.4.1",
     "pip-audit==2.10.1",
     "pytest>=9.2.0",
-    "ruff==0.17.4",
+    "ruff==0.17.6",
     "types-PyYAML==6.0.12.20261103",
 ]
 
