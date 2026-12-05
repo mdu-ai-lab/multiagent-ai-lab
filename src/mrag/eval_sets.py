@@ -158,26 +158,14 @@ def linked_groups(links: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 
 def article_groups(answers: dict[str, set[str]]) -> dict[str, str]:
-    # Questions that share an answer article end in one group (union-find). A group is named by
-    # its smallest question id, because a root is only ever joined under a smaller root
-    parent = {question: question for question in answers}
-
-    def root(question: str) -> str:
-        while parent[question] != question:
-            parent[question] = parent[parent[question]]
-            question = parent[question]
-        return question
-
+    # Questions that share an answer article end in one group. Every question is linked to
+    # itself, so a question without a shared article still gets its own group
     first: dict[str, str] = {}
+    links = [(question, question) for question in answers]
     for question in sorted(answers):
         for article in sorted(answers[question]):
-            if article not in first:
-                first[article] = question
-                continue
-            one, other = root(question), root(first[article])
-            if one != other:
-                parent[max(one, other)] = min(one, other)
-    return {question: root(question) for question in answers}
+            links.append((question, first.setdefault(article, question)))
+    return linked_groups(links)
 
 
 def article_split(

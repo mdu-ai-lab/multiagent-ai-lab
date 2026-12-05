@@ -34,10 +34,10 @@ The design reuses selected ideas from four MDU research works (Billah thesis, Bi
 
 | Item | Value | Evidence |
 |---|---|---|
-| Code | Phase 0 foundations: settings, database layer, search database setup, Mac model server config, model client and backup | WORK_PLAN.md section 1 |
+| Code | The done steps and the last completed step, updated after every step | WORK_PLAN.md section 1 and the step table of section 12 |
 | Repository | github.com/mdu-ai-lab/multiagent-ai-lab (public, owned by the organization mdu-ai-lab) | WORK_PLAN.md section 1, D16 |
-| Live dashboard and demo | Not created | WORK_PLAN.md section 1 |
-| Next action | Owner says "start Phase 1" | WORK_PLAN.md section 1 |
+| Live dashboard and demo | Live: the dashboard on GitHub Pages and the demo on a Hugging Face ZeroGPU Space, with their addresses | WORK_PLAN.md section 1 |
+| Next action | The exact next step | docs/HANDOVER.md |
 
 ## Key constraints
 

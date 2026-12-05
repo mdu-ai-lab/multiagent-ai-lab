@@ -14,7 +14,7 @@
 
 A planned local platform where agents and RAG answer questions over files with page citations, search the web on request, summarise, extract JSON, calculate and transcribe audio. Built for the MDU university group. See [project overview](00-project-overview/project-overview.md).
 
-**Important:** only the Phase 0 foundations exist as code (settings, database layer, Alembic, search database, Mac model server config, model client and backup). Every document describes the plan. Requirement status is in the requirement documents.
+**Important:** what exists as code is listed in [WORK_PLAN.md](WORK_PLAN.md) section 1 (current state) and in the step table of section 12. Documents about steps that are not done describe the plan. Requirement status is in the requirement documents.
 
 ## 2. Directory map
 
@@ -81,13 +81,12 @@ Ingestion, visual content, retrieval, grounded answers, agents and memory, web s
 
 ## 8. Known implementation gaps
 
-Everything except the Phase 0 foundations.
+Every step that is not marked Done in [WORK_PLAN.md](WORK_PLAN.md) section 12.
 
 ## 9. Security concerns requiring attention
 
 | ID | Concern |
 |---|---|
-| SF-01 | API without login before step 1.10. Recommendation: listen only on the Mac itself |
 | SF-02 | Hidden instructions in files and web pages. Basic rules from 7.6. Full attack tests only in Phase 12 |
 | SF-05 | Private file uploaded to the public demo by mistake |
 | SF-09 | Traces not masked before Phase 12 |

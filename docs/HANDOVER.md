@@ -55,6 +55,7 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   No article that supports a test question appears anywhere in dev. A split with no shared
   article would leave 2WikiMultihopQA dev with 159 of 2,051 questions and MuSiQue dev with 0
   of 382 (measured), so the plan names this as the one exception.
+- Structure review before 2.3: the folders match the plan (8.2) and no Python file needs to be merged. The multi-hop grouping now reuses linked_groups(); a rebuild gave a byte-identical manifest. docs/README.md and the project overview still described Phase 0 and are corrected. The decision records cover D01 to D22; later decisions stay only in the plan's decision log. Six empty .gitkeep files in folders with files are removed.
 - Tests: 437 unit tests passed on the Mac on phase-2. All 46 sets verify OK. The 2 tests of the
   model client against a running model server fail on the Mac without that server, the same on
   the commit before (CI starts the server). The 19 Mac tests and the 4 transformers tests passed

@@ -10,7 +10,7 @@
 
 > Implementation status: see docs/WORK_PLAN.md, section 1 (current state). Test results are in docs/HANDOVER.md.
 
-ADRs are copied from WORK_PLAN.md section 4.1 without changes in meaning. New decisions are added there first, then here.
+ADR-001 to ADR-022 are copied from decisions D01 to D22 in WORK_PLAN.md section 4.1 without changes in meaning. Later decisions, from D23 on, are recorded only in that decision log, so each decision has one source.
 
 | ADR | Decision |
 |---|---|
