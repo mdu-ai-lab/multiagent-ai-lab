@@ -59,6 +59,16 @@ FRESH_COLUMNS = [
     "note",
 ]
 VERDICTS = ("correct", "wrong", "fix")
+QUESTION_TYPES = (
+    "fact",
+    "number",
+    "calculation",
+    "comparison",
+    "table_figure",
+    "multi_place",
+    "figure_content",
+    "unanswerable",
+)
 
 Route = Literal["chat", "qa", "summary", "extract", "calc", "graph", "audio"]
 Split = Literal["dev", "test"]
@@ -416,14 +426,11 @@ def peersum(root: Path) -> Iterator[Item]:
     splits: dict[str, Split] = {"val": "dev", "test": "test"}
     rows = [row for row in jsonl(path) if row["label"] in splits]
 
-    # A paper sent to two conferences has two ids. A dev paper with the title and abstract of
-    # a test paper is left out
-    def paper(row: dict[str, Any]) -> tuple[str, str]:
-        return same_text(row["paper_title"]), same_text(row["paper_abstract"])
-
-    test_papers = {paper(row) for row in rows if row["label"] == "test"}
+    # A paper sent again to a later conference has a new id and often a revised abstract. A
+    # dev paper with the title of a test paper is left out
+    test_titles = {same_text(row["paper_title"]) for row in rows if row["label"] == "test"}
     for row in rows:
-        if row["label"] == "val" and paper(row) in test_papers:
+        if row["label"] == "val" and same_text(row["paper_title"]) in test_titles:
             continue
         ratings = [rating for rating in row["review_ratings"] if rating >= 0]
         yield Item(
@@ -764,10 +771,22 @@ def fresh(folder: Path) -> Iterator[Item]:
             raise SetError(f"fresh: {row['id']} names an unknown document")
         if row["language"] not in ("en", "sv"):
             raise SetError(f"fresh: {row['id']} has an unknown language")
-        pages = [int(page) for page in row["pdf_pages"].split(",") if page.strip()]
+        if row["question_type"] not in QUESTION_TYPES:
+            raise SetError(f"fresh: {row['id']} has an unknown question type")
+        answerable = row["question_type"] != "unanswerable"
+        parts = [page.strip() for page in row["pdf_pages"].split(",") if page.strip()]
+        if not all(part.isdigit() for part in parts):
+            raise SetError(f"fresh: {row['id']} has a page that is not a number")
+        pages = [int(part) for part in parts]
         if any(not 1 <= page <= document["pages"] for page in pages):
             raise SetError(f"fresh: {row['id']} names a page outside the document")
-        answerable = row["question_type"] != "unanswerable"
+        # A question marked correct must be complete: an answerable one needs its answer, its
+        # page and its quote, so it can be scored and its evidence checked
+        needed = [row["question"]]
+        if answerable:
+            needed += [row["short_answer"], row["pdf_pages"], row["quote"]]
+        if not all(value.strip() for value in needed):
+            raise SetError(f"fresh: {row['id']} is marked correct but is not complete")
         yield Item(
             id=f"fresh:{row['id']}",
             dataset="fresh",

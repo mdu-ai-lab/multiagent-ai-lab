@@ -16,8 +16,9 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
-- The MKQA, TAT-DQA and PeerSum test sets no longer share questions, reports or papers with their dev sets: a MKQA question also in ScandiQA takes the side of its ScandiQA article and questions with the same text stay together, TAT-DQA leaves out dev pages from reports in the official test set and PeerSum leaves out a val copy of a test paper. The builder version is 3.
-- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 452 tests.
+- Plan: the drafted fresh questions are used only when marked correct (R10, D50). The set of own documents is built when the group's documents are available (Q13) and AT-2.2 requires the public sets and the fresh set. The evaluation gives a model only the question and its document, image or audio. The baselines without documents leave out the receipt and speech sets, which need their image or audio.
+- The MKQA, TAT-DQA and PeerSum test sets no longer share questions, reports or papers with their dev sets: a MKQA question also in ScandiQA takes the side of its ScandiQA article and questions with the same text stay together, TAT-DQA leaves out dev pages from reports in the official test set and PeerSum leaves out a val paper with the title of a test paper, also when its abstract was revised. The builder version is 3.
+- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 461 tests.
 - The 2WikiMultihopQA and MuSiQue test sets are split by groups of questions that share a supporting Wikipedia article, so no article that answers a test question is seen in dev. MuSiQue evidence names the paragraph number. The fresh set builder stops when no row is marked correct.
 - Plan: the test sets keep the official splits where dev and test share no document and are otherwise split by document with a fixed hash. A regression set of up to 400 dev questions per dataset serves the checks after each change.
 - Plan and docs: Swedish is evaluated in v1 (Q6). The MKQA data licence is CC BY-SA 3.0 as its authors state.
@@ -30,6 +31,8 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Fixed
 
+- A score limit names its split (dev, regression or test) and only a result on that split counts, so a score on the easier dev set can never keep a test limit green.
+- The fresh set refuses a row marked correct that is not complete. Every question needs its text and an answerable one also needs its answer, page and quote. An unknown question type or a page that is not a number also stops the build.
 - The MLflow import of a result bundle that was cut off midway is done again instead of being skipped.
 - The evaluation gate counts a score only when it was made on the current version of the test set, so an old score cannot keep a limit green.
 - The package version reads 0.1.1 like the newest release. A test checks that the package version, the newest changelog version and the plan's latest tag agree. The plan and the dashboard show v0.1.1.

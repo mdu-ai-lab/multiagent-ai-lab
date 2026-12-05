@@ -19,6 +19,7 @@
 - Downloaded on 20 November 2026: 40 files of 15 datasets, 9.51 GB. With the unpacked archives the folder holds 15 GB.
 - Licences were read at their sources on 20 November 2026. The counts below were counted in the downloaded files on the same day.
 - 2.2 builds the dev and test sets from the pools named below, split by document. The two multi-hop sets are split by shared supporting articles (see their cards).
+- Each dataset is held out on its own. Some datasets share sources: Belebele passages and FLEURS sentences both come from FLORES and 2WikiMultihopQA, MuSiQue and ScandiQA use Wikipedia articles. A dev text of one of them can be a test text of another. The plan does no training and examples shown to a model come only from the dev set of the same dataset, so this does not leak answers. MKQA and ScandiQA share their questions and are split together (see the MKQA card).
 
 ## LongDocURL
 
@@ -94,7 +95,7 @@
 | Files | peersum_huggingface.jsonl (476 MB) |
 | Content | 14,993 papers from ICLR 2018 to 2022 and NeurIPS 2021 and 2022: 11,992 train, 1,496 val and 1,505 test. Each paper has its meta-review (the summary), its title and abstract, the acceptance result and a median of 11 comments: official reviews with a rating from 1 to 10 and a confidence, author answers and public comments (rating -1) |
 | Use | Review summary (steps 9.2, 9.3). Replaces SPACE (Q4) |
-| Pool for 2.2 | Val and test. Two papers were sent to ICLR and later to NeurIPS and are in val and test with different ids. The two val copies are left out |
+| Pool for 2.2 | Val and test. Three papers are in val and in test with different ids: two were sent to ICLR and later to NeurIPS, one to ICLR 2021 and again to ICLR 2022 with a revised abstract. A val paper with the title of a test paper is left out, so the three val copies are left out |
 | Official scorer | None |
 | Limits | Reviews of scientific papers, not of products or hotels. A meta-review is written for an accept or reject decision. The comments carry no dates, so the "trend over time" statistic of 9.2 cannot be tested on PeerSum |
 

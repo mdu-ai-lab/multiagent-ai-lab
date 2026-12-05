@@ -1,7 +1,7 @@
 # Checks the committed evaluation results in results/ against configs/eval/limits.yaml.
 # For each limit, the newest published result of that route, profile and dataset on the
-# current version of the test set must report the metric within its min and max. CI runs this
-# on every push.
+# current version of the named split (dev, regression or test) must report the metric
+# within its min and max. CI runs this on every push.
 # Run: uv run python ops/eval_gate.py
 # Exit code 0 when every limit holds. Without limits it passes and says so.
 
@@ -10,7 +10,7 @@ import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
@@ -33,6 +33,7 @@ class Limit(BaseModel):
     route: str
     profile: str
     dataset: str
+    split: Literal["dev", "regression", "test"]
     metric: str
     min: float | None = None
     max: float | None = None
@@ -46,7 +47,7 @@ class Limit(BaseModel):
         return self
 
     def label(self) -> str:
-        return f"{self.route} {self.profile} {self.dataset} {self.metric}"
+        return f"{self.route} {self.profile} {self.dataset} {self.split} {self.metric}"
 
 
 class LimitsFile(BaseModel):
@@ -89,11 +90,14 @@ def load_results(results_dir: Path = RESULTS_DIR) -> list[dict[str, Any]]:
     return results
 
 
-def current_versions(path: Path = TESTSETS_FILE) -> dict[str, set[str]]:
-    # The version of a test set is the first 12 characters of the SHA-256 of its file, as
+def current_versions(path: Path = TESTSETS_FILE) -> dict[str, dict[str, str]]:
+    # The version of a split is the first 12 characters of the SHA-256 of its file, as
     # configs/eval/testsets.json lists them. A run records it as its parameter dataset.<name>
     sets = json.loads(path.read_text())["sets"]
-    return {name: {file["sha256"][:12] for file in files.values()} for name, files in sets.items()}
+    return {
+        name: {split: file["sha256"][:12] for split, file in files.items()}
+        for name, files in sets.items()
+    }
 
 
 def newest_result(
@@ -113,14 +117,17 @@ def newest_result(
 
 
 def check_limit(
-    limit: Limit, results: list[dict[str, Any]], versions: dict[str, set[str]]
+    limit: Limit, results: list[dict[str, Any]], versions: dict[str, dict[str, str]]
 ) -> Check:
-    # Only a result on the current version of the test set counts, so an old score can never
-    # keep a limit green after the test set changed
-    result = newest_result(limit, results, versions.get(limit.dataset, set()))
+    # Only a result on the current version of the named split counts, so an old score or a
+    # score on another split (an easier dev set) can never keep a limit green
+    version = versions.get(limit.dataset, {}).get(limit.split)
+    result = newest_result(limit, results, {version} if version else set())
     if result is None:
         if newest_result(limit, results) is not None:
-            return Check(FAIL, limit.label(), "only results on an older version of the test set")
+            return Check(
+                FAIL, limit.label(), "only results on another split or an older version of it"
+            )
         return Check(FAIL, limit.label(), "no published result in results/")
     run = f"run {result['run_id']} of {result['started'][:10]}"
     value = result.get("metrics", {}).get(limit.metric)

@@ -14,9 +14,19 @@ spec = importlib.util.spec_from_file_location("eval_gate", PROJECT_ROOT / "ops" 
 eval_gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(eval_gate)
 
-LIMIT = {"route": "qa", "profile": "mac", "dataset": "qasper", "metric": "f1", "min": 0.6}
-# The current versions of the test sets, as configs/eval/testsets.json would give them
-VERSIONS = {"qasper": {"abc123def456"}, "tatdqa": {"0123456789ab"}}
+LIMIT = {
+    "route": "qa",
+    "profile": "mac",
+    "dataset": "qasper",
+    "split": "test",
+    "metric": "f1",
+    "min": 0.6,
+}
+# The current version of each split, as configs/eval/testsets.json would give them
+VERSIONS = {
+    "qasper": {"dev": "fedcba987654", "test": "abc123def456"},
+    "tatdqa": {"test": "0123456789ab"},
+}
 
 
 def write_result(
@@ -115,28 +125,38 @@ def test_a_score_on_an_older_test_set_does_not_count(tmp_path):
     )
     assert (check.status, check.detail) == (
         "FAIL",
-        "only results on an older version of the test set",
+        "only results on another split or an older version of it",
     )
     write_result(tmp_path, "new", "2026-11-06T10:00:00+00:00", 0.7)
     assert status(tmp_path) == "OK"
+
+
+def test_a_score_on_another_split_does_not_count(tmp_path):
+    # A good score on the dev set must not keep a limit on the test set green
+    write_result(tmp_path, "dev", "2026-11-07T10:00:00+00:00", 0.9, version="fedcba987654")
+    assert status(tmp_path) == "FAIL"
+    assert status(tmp_path, split="dev") == "OK"
 
 
 def test_the_real_manifest_gives_a_version_for_every_test_set():
     versions = eval_gate.current_versions()
     assert versions
     for name, found in versions.items():
-        assert found and all(len(v) == 12 and int(v, 16) >= 0 for v in found), name
+        assert {"dev", "test", "regression"} <= set(found), name
+        assert all(len(v) == 12 and int(v, 16) >= 0 for v in found.values()), name
 
 
 @pytest.mark.parametrize(
     "limits",
     [
-        [{"route": "qa", "profile": "mac", "dataset": "qasper", "metric": "f1"}],
+        [{key: value for key, value in LIMIT.items() if key != "min"}],
+        [{key: value for key, value in LIMIT.items() if key != "split"}],
+        [LIMIT | {"split": "train"}],
         [LIMIT | {"min": 0.9, "max": 0.1}],
         [LIMIT | {"unknown": 1}],
         [LIMIT, LIMIT],
     ],
-    ids=["no bound", "min above max", "unknown key", "set twice"],
+    ids=["no bound", "no split", "unknown split", "min above max", "unknown key", "set twice"],
 )
 def test_an_invalid_limits_file_is_refused(tmp_path, limits):
     path = tmp_path / "limits.yaml"
@@ -156,5 +176,5 @@ def test_the_gate_fails_when_a_limit_breaks(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(eval_gate, "TESTSETS_FILE", manifest)
     assert eval_gate.main() == 1
     output = capsys.readouterr().out
-    assert "FAIL  qa mac qasper f1: 0.5 is below the minimum 0.6" in output
+    assert "FAIL  qa mac qasper test f1: 0.5 is below the minimum 0.6" in output
     assert "RESULT: FAIL (1 of 1 limits)" in output

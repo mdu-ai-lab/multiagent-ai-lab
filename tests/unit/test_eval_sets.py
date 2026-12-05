@@ -251,13 +251,18 @@ def test_mkqa_takes_the_scandiqa_side_and_keeps_the_same_text_together(tmp_path)
         [{"id": 1, "question": "Vem?", "answer": "", "has_answer": False, "title_en": title}],
     )
     write_jsonl(tmp_path / "scandiqa-sv/test.jsonl", [])
-    rows = [mkqa_row(1, "Vem?"), mkqa_row(2, "Var ligger X?"), mkqa_row(other, "var ligger x")]
+    rows = [
+        mkqa_row(1, "Vem var det?"),
+        mkqa_row(2, "Var ligger X?"),
+        mkqa_row(other, "var ligger x"),
+    ]
     rows.append(mkqa_row(999, "VEM"))
     (tmp_path / "mkqa").mkdir()
     with gzip.open(tmp_path / "mkqa" / "mkqa.jsonl.gz", "wt", encoding="utf-8") as handle:
         handle.writelines(json.dumps(row) + "\n" for row in rows)
     sets = eval_sets.build_dataset("mkqa", tmp_path)
     split = {item.id: item.split for item in sets["dev"] + sets["test"]}
+    # mkqa:1 is linked by its id only (other text), mkqa:999 by its text only (other id)
     assert split["mkqa:1"] == split["mkqa:999"] == side("scandiqa-sv", title)
     assert split["mkqa:2"] == split[f"mkqa:{other}"]
 
@@ -275,18 +280,20 @@ def test_tatdqa_leaves_out_dev_pages_of_a_report_in_test(tmp_path):
         return {"doc": {"uid": uid, "page": 1, "source": source}, "questions": [question]}
 
     folder = tmp_path / "tatdqa"
-    for split, uid in (("dev", "d1"), ("dev", "d2"), ("test", "t1")):
+    for split, uid in (("dev", "d1"), ("dev", "d2"), ("test", "t0"), ("test", "t1")):
         pdfs = folder / f"tatdqa_docs_{split}" / split
         pdfs.mkdir(parents=True, exist_ok=True)
         (pdfs / f"{uid}.pdf").write_bytes(b"")
     dev = [report("d1", "shared_2019.pdf"), report("d2", "own_2019.pdf")]
     (folder / "tatdqa_dataset_dev.json").write_text(json.dumps(dev))
-    (folder / "tatdqa_dataset_test_gold.json").write_text(
-        json.dumps([report("t1", "shared_2019.pdf")])
-    )
+    test = [report("t0", "first_2019.pdf"), report("t1", "shared_2019.pdf")]
+    (folder / "tatdqa_dataset_test_gold.json").write_text(json.dumps(test))
     sets = eval_sets.build_dataset("tatdqa", tmp_path)
     assert [item.id for item in sets["dev"]] == ["tatdqa:qd2"]
-    assert [(item.id, item.group) for item in sets["test"]] == [("tatdqa:qt1", "shared_2019.pdf")]
+    assert [(item.id, item.group) for item in sets["test"]] == [
+        ("tatdqa:qt0", "first_2019.pdf"),
+        ("tatdqa:qt1", "shared_2019.pdf"),
+    ]
 
 
 def test_peersum_leaves_out_a_dev_copy_of_a_test_paper(tmp_path):
@@ -307,12 +314,15 @@ def test_peersum_leaves_out_a_dev_copy_of_a_test_paper(tmp_path):
         [
             paper("iclr_a", "val", "Same Paper", "An abstract."),
             paper("iclr_b", "val", "Other Paper", "An abstract."),
+            paper("iclr_c", "val", "Revised: paper", "The first abstract."),
             paper("nips_a", "test", "same paper", "An  abstract"),
+            paper("nips_c", "test", "revised paper", "A rewritten abstract."),
         ],
     )
+    # iclr_a has the same title and abstract, iclr_c the same title and a revised abstract
     sets = eval_sets.build_dataset("peersum", tmp_path)
     assert [item.id for item in sets["dev"]] == ["peersum:iclr_b"]
-    assert [item.id for item in sets["test"]] == ["peersum:nips_a"]
+    assert [item.id for item in sets["test"]] == ["peersum:nips_a", "peersum:nips_c"]
 
 
 def test_swefaq_fleurs_and_cord_read_their_formats(root):
@@ -482,12 +492,26 @@ def test_fresh_sends_calculations_to_the_calc_route(tmp_path):
         ("page outside", "page outside the document"),
         ("wrong header", "columns of questions.csv"),
         ("same id", "used twice"),
+        ("no answer", "not complete"),
+        ("no page", "not complete"),
+        ("no quote", "not complete"),
+        ("no question", "not complete"),
+        ("unknown type", "unknown question type"),
+        ("page as word", "not a number"),
     ],
 )
 def test_bad_fresh_input_stops_the_build(tmp_path, change, message):
     rows = [fresh_row(1, "correct"), fresh_row(2, "" if change == "no verdict" else "correct")]
     if change == "page outside":
         rows[1] = fresh_row(2, "correct", pages="2, 4")
+    if change in ("no page", "page as word"):
+        rows[1] = fresh_row(2, "correct", pages="" if change == "no page" else "two")
+    if change == "unknown type":
+        rows[1] = fresh_row(2, "correct", "opinion")
+    # Columns 4, 6 and 11 hold the question, the short answer and the quote
+    blank = {"no question": 4, "no answer": 6, "no quote": 11}
+    if change in blank:
+        rows[1][blank[change]] = " "
     if change == "same id":
         rows[1] = fresh_row(1, "wrong")
     header = [*eval_sets.FRESH_COLUMNS[:-1], "notes"] if change == "wrong header" else None

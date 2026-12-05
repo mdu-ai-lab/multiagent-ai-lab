@@ -174,8 +174,8 @@
     },
     "peersum": {
       "dev": {
-        "items": 1494,
-        "sha256": "f15db97719250cd6c76a6709ec0dbc3e4091ee2ef1e84635e6a3267d9c894fc7",
+        "items": 1493,
+        "sha256": "7d909bdfecc7e2afef5cd829b38d87e37bcd5f283afc04810c16c0dbeb5f12a6",
         "unanswerable": 0
       },
       "regression": {
