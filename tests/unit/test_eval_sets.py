@@ -309,6 +309,8 @@ def test_peersum_leaves_out_a_dev_copy_of_a_test_paper(tmp_path):
             "review_ratings": [5],
         }
 
+    method = "measure the uncertainty of a classifier with a nonparametric estimate of its labels"
+    other = "learn graphs of molecules with attention over atoms bonds rings and their many shapes"
     write_jsonl(
         tmp_path / "peersum/peersum_huggingface.jsonl",
         [
@@ -317,12 +319,24 @@ def test_peersum_leaves_out_a_dev_copy_of_a_test_paper(tmp_path):
             paper("iclr_c", "val", "Revised: paper", "The first abstract."),
             paper("nips_a", "test", "same paper", "An  abstract"),
             paper("nips_c", "test", "revised paper", "A rewritten abstract."),
+            paper("iclr_d", "val", "Old name", f"We first show a fast way to {method}."),
+            paper(
+                "nips_d", "test", "New name", f"In this paper we propose a fast way to {method}."
+            ),
+            paper("iclr_e", "val", "Graph work", f"In this paper we propose to {other}."),
+            paper("nips_2021_Z2LtauFNu2r", "val", "Filter bases", "A rewritten abstract."),
         ],
     )
-    # iclr_a has the same title and abstract, iclr_c the same title and a revised abstract
+    # iclr_a has the same title and abstract, iclr_c the same title and a revised abstract,
+    # iclr_d a new title and most of the abstract. iclr_e shares only a stock phrase. The
+    # nips_2021 paper is a copy found by reading
     sets = eval_sets.build_dataset("peersum", tmp_path)
-    assert [item.id for item in sets["dev"]] == ["peersum:iclr_b"]
-    assert [item.id for item in sets["test"]] == ["peersum:nips_a", "peersum:nips_c"]
+    assert [item.id for item in sets["dev"]] == ["peersum:iclr_b", "peersum:iclr_e"]
+    assert [item.id for item in sets["test"]] == [
+        "peersum:nips_a",
+        "peersum:nips_c",
+        "peersum:nips_d",
+    ]
 
 
 def test_swefaq_fleurs_and_cord_read_their_formats(root):
@@ -493,19 +507,21 @@ def test_fresh_sends_calculations_to_the_calc_route(tmp_path):
         ("wrong header", "columns of questions.csv"),
         ("same id", "used twice"),
         ("no answer", "not complete"),
-        ("no page", "not complete"),
+        ("no page", "has no page"),
         ("no quote", "not complete"),
         ("no question", "not complete"),
         ("unknown type", "unknown question type"),
         ("page as word", "not a number"),
+        ("only a comma", "has no page"),
     ],
 )
 def test_bad_fresh_input_stops_the_build(tmp_path, change, message):
     rows = [fresh_row(1, "correct"), fresh_row(2, "" if change == "no verdict" else "correct")]
     if change == "page outside":
         rows[1] = fresh_row(2, "correct", pages="2, 4")
-    if change in ("no page", "page as word"):
-        rows[1] = fresh_row(2, "correct", pages="" if change == "no page" else "two")
+    if change in ("no page", "page as word", "only a comma"):
+        pages = {"no page": "", "page as word": "two", "only a comma": ","}[change]
+        rows[1] = fresh_row(2, "correct", pages=pages)
     if change == "unknown type":
         rows[1] = fresh_row(2, "correct", "opinion")
     # Columns 4, 6 and 11 hold the question, the short answer and the quote

@@ -36,6 +36,9 @@ SPLIT_SALT = "mrag-split-1"
 REGRESSION_SALT = "mrag-regression-1"
 DEV_PERCENT = 20
 REGRESSION_SIZE = 400
+# PeerSum val papers that are a test paper sent again with a new title and a rewritten
+# abstract, found by reading: val id and the id of the same work in test
+PEERSUM_COPIES = {"nips_2021_Z2LtauFNu2r": "iclr_2021_L-88RyVtXGr"}
 # One summary takes much longer than one answer, so the regression sets of the two
 # summary datasets are smaller
 REGRESSION_SIZE_SUMMARY = 100
@@ -127,6 +130,12 @@ def hashed_split(dataset: str, key: str) -> Split:
 def same_text(text: str) -> str:
     # Lower case words without punctuation, to find the same question written twice
     return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", text).lower()))
+
+
+def word_runs(text: str, size: int = 5) -> set[str]:
+    # All runs of five words in a row, to find a text that was revised but kept most sentences
+    words = same_text(text).split()
+    return {" ".join(words[i : i + size]) for i in range(len(words) - size + 1)}
 
 
 def linked_groups(links: Iterable[tuple[str, str]]) -> dict[str, str]:
@@ -426,11 +435,32 @@ def peersum(root: Path) -> Iterator[Item]:
     splits: dict[str, Split] = {"val": "dev", "test": "test"}
     rows = [row for row in jsonl(path) if row["label"] in splits]
 
-    # A paper sent again to a later conference has a new id and often a revised abstract. A
-    # dev paper with the title of a test paper is left out
-    test_titles = {same_text(row["paper_title"]) for row in rows if row["label"] == "test"}
+    # A paper sent again to a later conference has a new id and often a new title or a revised
+    # abstract. A dev paper is left out when it has the title of a test paper, when the shared
+    # distinct five-word runs of its abstract and a test abstract reach a tenth of the smaller
+    # run count or when it is a copy found by reading (PEERSUM_COPIES). The rule detects
+    # copies: in this data different papers reach at most 6%. A rewritten abstract can stay
+    # below a tenth
+    tests = [row for row in rows if row["label"] == "test"]
+    test_titles = {same_text(row["paper_title"]) for row in tests}
+    test_runs = [word_runs(row["paper_abstract"]) for row in tests]
+    papers_with: defaultdict[str, set[int]] = defaultdict(set)
+    for number, runs in enumerate(test_runs):
+        for run in runs:
+            papers_with[run].add(number)
+
+    def copies_a_test_paper(row: dict[str, Any]) -> bool:
+        if row["paper_id"] in PEERSUM_COPIES or same_text(row["paper_title"]) in test_titles:
+            return True
+        runs = word_runs(row["paper_abstract"])
+        shared: defaultdict[int, int] = defaultdict(int)
+        for run in runs:
+            for number in papers_with[run]:
+                shared[number] += 1
+        return any(n >= 0.1 * min(len(runs), len(test_runs[i])) for i, n in shared.items())
+
     for row in rows:
-        if row["label"] == "val" and same_text(row["paper_title"]) in test_titles:
+        if row["label"] == "val" and copies_a_test_paper(row):
             continue
         ratings = [rating for rating in row["review_ratings"] if rating >= 0]
         yield Item(
@@ -778,6 +808,8 @@ def fresh(folder: Path) -> Iterator[Item]:
         if not all(part.isdigit() for part in parts):
             raise SetError(f"fresh: {row['id']} has a page that is not a number")
         pages = [int(part) for part in parts]
+        if answerable and not pages:
+            raise SetError(f"fresh: {row['id']} is marked correct but has no page")
         if any(not 1 <= page <= document["pages"] for page in pages):
             raise SetError(f"fresh: {row['id']} names a page outside the document")
         # A question marked correct must be complete: an answerable one needs its answer, its

@@ -43,7 +43,19 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   the package version, the newest changelog version and the latest tag agree. A real-model
   test of the old Transformers code filled the Mac's memory, so such tests of old code are not
   run again.
-- Tests: 436 unit tests passed on the Mac on phase-2. All 46 sets verify OK. The 2 tests of the
+- A third review: PeerSum had 6 more val papers that are test papers sent again under a new
+  title (NUQ, RainNet, LOCo, SDGM, a universal attack paper and a shared filter bases paper).
+  Detection rule: a val paper is also left out when the shared distinct five-word runs of its
+  abstract and a test abstract reach a tenth of the smaller run count. The filter bases pair
+  reaches only 2.7% (rewritten abstract), so it is on a list of copies found by reading. All 9
+  left-out pairs were read and are the same work. Different papers reach at most 6%. PeerSum
+  dev has 1,487 papers, test is unchanged. A fresh row marked correct with an answer and no
+  real page (for example only a comma) is refused. In the multi-hop sets an article may be in
+  dev and in test only as a distractor of the test questions; it may support a dev question.
+  No article that supports a test question appears anywhere in dev. A split with no shared
+  article would leave 2WikiMultihopQA dev with 159 of 2,051 questions and MuSiQue dev with 0
+  of 382 (measured), so the plan names this as the one exception.
+- Tests: 437 unit tests passed on the Mac on phase-2. All 46 sets verify OK. The 2 tests of the
   model client against a running model server fail on the Mac without that server, the same on
   the commit before (CI starts the server). The 19 Mac tests and the 4 transformers tests passed
   on the fixed code.
