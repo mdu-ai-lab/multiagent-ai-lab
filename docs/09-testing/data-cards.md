@@ -216,6 +216,18 @@
 | Official scorer | None. Word error rate comes from eval_metrics.py |
 | Limits | Read sentences, not free speech. Most recordings are of male voices |
 
+## Fresh set (local only)
+
+| Item | Detail |
+|---|---|
+| Source | 10 arXiv papers (English, published 9 March to 28 May 2026) and 10 reports in the series Statens offentliga utredningar (SOU, Swedish, published 3 March to 11 September 2026), all published after the release of the main model |
+| Licence | arXiv papers: CC BY 4.0. SOU reports: Riksdagens öppna data, free to use with Sveriges riksdag named as the source |
+| Files | 20 PDFs with 3,695 pages, data/annotations-local/fresh/ (not in Git). documents.json holds the address, publication date, licence, page count and SHA-256 of each PDF. questions.csv holds the questions |
+| Content | 219 test questions, 10 or 11 per document: facts, numbers, calculations, comparisons, tables, figures, answers from several places and 33 questions whose answer is not in the document. Each answerable question has its short answer, PDF pages and quote |
+| Use | Final scores only (test, no dev). Shows whether a model already knows the public test sets |
+| Pool for 2.2 | 219 of the 220 drafted rows, built with uv run python -m mrag.eval_sets build-fresh from the rows marked correct |
+| Limits | The questions were drafted during development, so they count as synthetic data (R10). They were checked in two separate reviews against their source pages, not by a person (D50). 220 questions give wide confidence intervals per question type |
+
 ## Not downloaded
 
 - SPACE: no licence stated for its data (Q4). PeerSum replaces it.

@@ -142,7 +142,9 @@ def test_the_real_manifest_gives_a_version_for_every_test_set():
     versions = eval_gate.current_versions()
     assert versions
     for name, found in versions.items():
-        assert {"dev", "test", "regression"} <= set(found), name
+        # The fresh set gives final scores only, so it has no dev or regression split
+        splits = {"test"} if name == "fresh" else {"dev", "test", "regression"}
+        assert splits == set(found), name
         assert all(len(v) == 12 and int(v, 16) >= 0 for v in found.values()), name
 
 

@@ -16,6 +16,7 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
+- The fresh set is built: 219 questions over 20 recent public documents, checked in two separate reviews against their source pages. One drafted question is left out because a figure gives part of its answer.
 - Plan: the drafted fresh questions are used only when marked correct (R10, D50). The set of own documents is built when the group's documents are available (Q13) and AT-2.2 requires the public sets and the fresh set. The evaluation gives a model only the question and its document, image or audio. The baselines without documents leave out the receipt and speech sets, which need their image or audio.
 - The MKQA, TAT-DQA and PeerSum test sets no longer share questions, reports or papers with their dev sets: a MKQA question also in ScandiQA takes the side of its ScandiQA article and questions with the same text stay together, TAT-DQA leaves out dev pages from reports in the official test set and PeerSum leaves out a val paper with the title of a test paper, also when its abstract was revised. The builder version is 3.
 - Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 461 tests.

@@ -87,6 +87,13 @@
         "unanswerable": 0
       }
     },
+    "fresh": {
+      "test": {
+        "items": 219,
+        "sha256": "bdd9e67d5d3660f4a0571d251357deb7ff8d10c4397630d6b7193b2b2ee16650",
+        "unanswerable": 33
+      }
+    },
     "govreport": {
       "dev": {
         "items": 974,

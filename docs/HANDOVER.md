@@ -4,13 +4,22 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
 
 ## Session 24 November to 5 December 2026: fresh set, multi-hop split and version 0.1.1
 
-- Fresh set (2.2.5): 220 questions over 20 documents published March to May 2026 (10 arXiv
+- Fresh set (2.2.5): 220 questions over 20 documents published March to September 2026 (10 arXiv
   papers under CC BY 4.0, 10 SOU reports from Riksdagen open data), 11 per document, 34 without
   an answer in the document. Kept only on the Mac in data/annotations-local/fresh/ with the PDFs
   and their SHA-256. Every quote was checked on its page, every calculation recomputed and every
   question without an answer searched again with all word forms. Two outside reviews found 16
-  rows to correct (3 wrong answers, the rest wording). All are corrected. The owner's check of
-  each row is still open.
+  rows to correct (3 wrong answers, the rest wording). All are corrected.
+- Fresh set verdicts (D50): the owner decided that two separate reviews replace the owner's
+  check. Review one: every quote found on its page, 32 calculations recomputed, 18 figures
+  looked at, every question without an answer searched in the whole text and on all 76 pages
+  with a large picture. Review two (separate): 185 of 186 answerable rows passed, one page
+  citation was added (en-2605.28245-03 now cites pages 15 and 16). It did not finish the
+  pictures for the 34 rows without an answer; review one did them and found Figure 3 of arXiv
+  2603.08385 with a dose scale of 0 to 64 Gy, so en-2603.08385-10 is marked fix and left out.
+  A random sample of 20 rows was checked by review two (19 OK, the one WRONG is the page
+  citation above). No person checked the rows. build-fresh: 219 test questions, 33 without an
+  answer (manifest sha256 bdd9e67d5d36).
 - uv run python -m mrag.eval_sets build-fresh (cd5526b) builds the fresh set from the rows
   marked correct only and refuses to run while a row has no verdict.
 - Multi-hop split (db20d7c): 2WikiMultihopQA and MuSiQue shared the passages that answer test
@@ -34,18 +43,17 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   the package version, the newest changelog version and the latest tag agree. A real-model
   test of the old Transformers code filled the Mac's memory, so such tests of old code are not
   run again.
-- Tests: 423 unit tests passed on the Mac on phase-2. The 19 Mac tests and the 4 transformers
-  tests passed on the fixed code.
+- Tests: 436 unit tests passed on the Mac on phase-2. All 46 sets verify OK. The 2 tests of the
+  model client against a running model server fail on the Mac without that server, the same on
+  the commit before (CI starts the server). The 19 Mac tests and the 4 transformers tests passed
+  on the fixed code.
 
 Open:
-- Pull request to main: version 0.1.1, the version test, 9 package updates of Dependabot pull
-  request #22 (without vLLM 0.34.0, which needs the Kaggle smoke test first) and a Dependabot
-  rule that skips vLLM minor versions. Then close #22 and merge main into phase-2.
-- The owner checks data/annotations-local/fresh/questions.csv, then build-fresh.
+- The set of the group's own documents is built when the documents are available (Q13).
 
 ### Exact next step
 
-1. The pull request to main above, then 2.2.6 (questions over the group's own documents).
+1. Step 2.3.
 
 ## Session 20 November 2026: start of Phase 2 and the evaluation datasets (step 2.1)
 
