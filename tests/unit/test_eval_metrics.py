@@ -65,6 +65,9 @@ def test_extraction_fields():
     # menu[1].name is missing. The extra field is not counted
     assert m.field_matches(predicted, target) == [True, True, True, False]
     assert m.field_matches(None, {"a": 1}) == [False]
+    # A key with a dot is not the same field as a nested key
+    assert m.field_matches({"a.b": 3}, {"a": {"b": 3}}) == [False]
+    assert m.field_matches({"a": [{"b": 3}]}, {"a": {"0": {"b": 3}}}) == [False]
 
 
 def test_wilson_interval():
@@ -94,6 +97,24 @@ def test_wilson_interval():
         ("1 234", "1 234", "sv", 1.0),
         ("ungefär 16 procent", "16", "sv", 1.0),
         ("no number", "7", "en", 0.0),
+        ("The total is 7 [S1]", "7", "en", 1.0),  # a source marker is not a number
+        ("The total is 7 [S1]", "1", "en", 0.0),
+        ("It grew to 12.5 [S1, S3][W2].", "12.5", "en", 1.0),
+        ("1e3", "1000", "en", 1.0),
+        ("1.5E-2", "0.015", "en", 1.0),
+        ("Summan är 2,5e3 [S2]", "2 500", "sv", 1.0),
+        # A reference in exponent form has no decimals, so 1e3 and 1000 give the same result
+        ("1001", "1e3", "en", 0.0),
+        ("1001", "1000", "en", 0.0),
+        ("1000.4", "1e3", "en", 1.0),
+        ("1e3", "1e3", "en", 1.0),
+        ("12.5", "1.25e1", "en", 1.0),  # 1.25e1 is 12.5, with one decimal
+        ("12.6", "1.25e1", "en", 0.0),
+        # A huge or tiny wrong answer scores 0 and does not crash
+        ("1e100", "7", "en", 0.0),
+        ("1e999999999", "7", "en", 0.0),
+        ("-1e999999999", "7.5", "en", 0.0),
+        ("1e-999999999", "0", "en", 1.0),
     ],
 )
 def test_numeric_match(prediction, reference, language, score):
@@ -112,8 +133,12 @@ def test_refusal_scores():
     found = m.refusal_scores(refused, unanswerable)
     assert (found.precision, found.recall, found.f1) == pytest.approx((2 / 3, 2 / 3, 2 / 3))
     assert m.refusal_scores([True, False], [False, True]).f1 == 0.0
-    with pytest.raises(ValueError):
-        m.refusal_scores([False], [True])
+    # A model that never refuses: no precision, recall 0, F1 0
+    assert m.refusal_scores([False, False], [True, False]) == m.Refusal(None, 0.0, 0.0)
+    # Without an unanswerable question only precision is defined
+    assert m.refusal_scores([True, False], [False, False]) == m.Refusal(0.0, None, None)
+    with pytest.raises(ValueError, match="one flag per question"):
+        m.refusal_scores([], [])
 
 
 def test_word_error_rate():

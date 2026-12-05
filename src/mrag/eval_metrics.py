@@ -1,8 +1,8 @@
 # Metrics of the evaluation. Pure functions of answers, sources and labels, so the same saved
 # answers always give the same numbers. A metric raises ValueError when it is not defined for
 # its input, for example a precision without any citation, so a caller never averages a
-# made-up zero. Where a dataset has an official scorer, the matching function here is checked
-# against it on the same answers
+# made-up zero. The refusal scores give None for such a score instead. Where a dataset has
+# an official scorer, the matching function here is checked against it on the same answers
 
 import json
 import math
@@ -13,7 +13,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import MAX_EMAX, MIN_EMIN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from typing import Any, Literal
 
 # Answers: exact match and word F1 as in the SQuAD v1.1 scorer, which the scorers of QASPER,
@@ -127,19 +127,23 @@ def json_object(text: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-def leaf_fields(value: Any, path: str = "") -> dict[str, str]:
-    # Every value with its path, for example menu[0].price. Values are compared as text
+Path = tuple[str | int, ...]
+
+
+def leaf_fields(value: Any, path: Path = ()) -> dict[Path, str]:
+    # Every value with its path of keys and list places, for example ("menu", 0, "price"). A
+    # key that holds a dot stays one key. Values are compared as text
     if isinstance(value, dict):
         return {
             found: text
             for key, item in value.items()
-            for found, text in leaf_fields(item, f"{path}.{key}" if path else str(key)).items()
+            for found, text in leaf_fields(item, (*path, str(key))).items()
         }
     if isinstance(value, list):
         return {
             found: text
             for index, item in enumerate(value)
-            for found, text in leaf_fields(item, f"{path}[{index}]").items()
+            for found, text in leaf_fields(item, (*path, index)).items()
         }
     text = value if isinstance(value, str) else json.dumps(value)
     return {path: " ".join(unicodedata.normalize("NFKC", text).split())}
@@ -169,16 +173,22 @@ def wilson(successes: int, total: int, z: float = 1.96) -> Interval:
 
 
 # Calculations: the last number of the answer, rounded half up to the decimals of the
-# reference, must equal the reference. So 12.34 matches 12.3, but 12.35 and 12.4 do not
+# reference, must equal the reference. So 12.34 matches 12.3 while 12.35 and 12.4 do not.
+# Source markers such as [S1], [W2] or [S1, S3] are not numbers of the answer. A number
+# written after the answer, for example "7 (table 3)", still counts as the last one, so a
+# route must end its answer with the result
 
 NUMBERS = {
-    # English: 1,234.5 or 1234.5. Swedish: 1 234,5 or 1234,5 (also with a no-break space)
-    "en": re.compile(r"[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"),
-    "sv": re.compile(r"[-−]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:,\d+)?"),
+    # English: 1,234.5, 1234.5 or 1.5e3. Swedish: 1 234,5, 1234,5 (also with a no-break
+    # space) or 1,5e3
+    "en": re.compile(r"[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+−]?\d+)?"),
+    "sv": re.compile(r"[-−]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:,\d+)?(?:[eE][-+−]?\d+)?"),
 }
+SOURCE_MARKER = re.compile(r"\[[SW]\d+(?:\s*,\s*[SW]\d+)*\]")
 
 
 def last_number(text: str, language: str = "en") -> Decimal | None:
+    text = SOURCE_MARKER.sub(" ", text)
     found = NUMBERS["sv" if language == "sv" else "en"].findall(text)
     if not found:
         return None
@@ -197,30 +207,46 @@ def numeric_match(prediction: str, reference: str, language: str = "en") -> floa
     found = last_number(prediction, language)
     if found is None:
         return 0.0
-    # quantize() takes the number of decimals from its argument
-    return float(found.quantize(expected, rounding=ROUND_HALF_UP) == expected)
+    # The decimals of the reference value: 1e3 has none (the same as 1000) and 1.25e1 has one
+    # (12.5)
+    places = max(0, -int(expected.as_tuple().exponent))
+    step = Decimal(1).scaleb(-places)
+    with localcontext() as context:
+        # Enough digits for the rounded reference, so it is exact. An answer that needs more
+        # digits after rounding, for example 1e100 against 7, cannot be equal to it
+        context.prec = max(expected.adjusted(), 0) + places + 3
+        context.Emax, context.Emin = MAX_EMAX, MIN_EMIN
+        try:
+            rounded = found.quantize(step, rounding=ROUND_HALF_UP)
+            return float(rounded == expected.quantize(step, rounding=ROUND_HALF_UP))
+        except InvalidOperation:
+            return 0.0
 
 
 # Refusal: a refusal is the positive class. Precision: refusals that were right. Recall:
-# unanswerable questions that were refused
+# unanswerable questions that were refused. None marks a score that is not defined: no
+# precision without a refusal, no recall or F1 without an unanswerable question. A model that
+# answers every unanswerable question gets recall 0 and F1 0
 
 
 @dataclass(frozen=True)
 class Refusal:
-    precision: float
-    recall: float
-    f1: float
+    precision: float | None
+    recall: float | None
+    f1: float | None
 
 
 def refusal_scores(refused: Sequence[bool], unanswerable: Sequence[bool]) -> Refusal:
-    if len(refused) != len(unanswerable):
-        raise ValueError("refused and unanswerable differ in length")
+    if len(refused) != len(unanswerable) or not refused:
+        raise ValueError("refused and unanswerable need one flag per question")
     right = sum(r and u for r, u in zip(refused, unanswerable, strict=True))
-    if not any(refused) or not any(unanswerable):
-        raise ValueError("refusal scores need a refusal and an unanswerable question")
-    precision, recall = right / sum(refused), right / sum(unanswerable)
-    f1 = 0.0 if right == 0 else 2 * precision * recall / (precision + recall)
-    return Refusal(precision, recall, f1)
+    precision = right / sum(refused) if any(refused) else None
+    recall = right / sum(unanswerable) if any(unanswerable) else None
+    if recall is None:
+        return Refusal(precision, None, None)
+    if precision is None or right == 0:
+        return Refusal(precision, recall, 0.0)
+    return Refusal(precision, recall, 2 * precision * recall / (precision + recall))
 
 
 # Speech: word error rate over all answers, so a long reference weighs more
