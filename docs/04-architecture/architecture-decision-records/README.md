@@ -34,5 +34,5 @@ ADRs are copied from WORK_PLAN.md section 4.1 without changes in meaning. New de
 | [ADR-018](ADR-018.md) | Ontology written in LinkML (YAML) in configs/ontology/. It generates the Pydantic models and an OWL file |
 | [ADR-019](ADR-019.md) | notebooks (workspaces on one topic) and study tools added as Phase 9B, all with citations. Audio and video overviews not added |
 | [ADR-020](ADR-020.md) | Every step uses the verification loop (C12) and the verification number (C13) |
-| [ADR-021](ADR-021.md) | The coding assistant writes the files after the owner approves each change (C3). A local rules file (kept out of Git) and docs/HANDOVER.md carry the rules and the progress between sessions |
+| [ADR-021](ADR-021.md) | Files are written only after the owner approves each change (C3). A local rules file (kept out of Git) and docs/HANDOVER.md carry the rules and the progress between sessions |
 | [ADR-022](ADR-022.md) | Project folder, repo and backup folder named multiagent-ai-lab. GitHub organization named mdu-ai-lab |

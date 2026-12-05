@@ -681,8 +681,8 @@ def fresh_rows(folder: Path) -> list[dict[str, str]]:
 
 
 def fresh(folder: Path) -> Iterator[Item]:
-    # Questions over public documents published after the main model, drafted with the coding
-    # assistant and checked by hand, so they count as synthetic data. Only rows marked correct
+    # Questions over public documents published after the main model. They are drafted and
+    # then checked by hand, so they count as synthetic data. Only rows marked correct
     # are used. Every document must match the SHA-256 in documents.json
     listed = json.loads((folder / "documents.json").read_text(encoding="utf-8"))
     documents = {entry["document"]: entry for entry in listed}
@@ -722,7 +722,7 @@ def fresh(folder: Path) -> Iterator[Item]:
                 "evidence_kind": row["evidence_kind"],
                 "question_en": row["question_en"],
                 "quote": row["quote"],
-                "origin": "drafted with the coding assistant, checked by hand",
+                "origin": "drafted, then checked by hand",
             },
         )
 

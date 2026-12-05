@@ -2,6 +2,49 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 24 November to 5 December 2026: fresh set, multi-hop split and version 0.1.1
+
+- Fresh set (2.2.5): 220 questions over 20 documents published March to May 2026 (10 arXiv
+  papers under CC BY 4.0, 10 SOU reports from Riksdagen open data), 11 per document, 34 without
+  an answer in the document. Kept only on the Mac in data/annotations-local/fresh/ with the PDFs
+  and their SHA-256. Every quote was checked on its page, every calculation recomputed and every
+  question without an answer searched again with all word forms. Two outside reviews found 16
+  rows to correct (3 wrong answers, the rest wording). All are corrected. The owner's check of
+  each row is still open.
+- uv run python -m mrag.eval_sets build-fresh (cd5526b) builds the fresh set from the rows
+  marked correct only and refuses to run while a row has no verdict.
+- Multi-hop split (db20d7c): 2WikiMultihopQA and MuSiQue shared the passages that answer test
+  questions with dev (2,613 and 2,077 test questions). Questions that share a supporting article
+  now form groups, dev is filled to at most 20% in a fixed hash order and a dev question that
+  shows a test answer article is left out. 0 test answer articles are left in dev. Distractor
+  passages are still shared (data cards).
+- Version 0.1.1 (pull request #23, tag v0.1.1 on 6a5055e): MLflow 3.18.0 for advisory
+  CVE-2026-53995 with mlflow db upgrade (all 4 experiments and 16 runs kept), the chat page
+  keeps the open chat while an answer streams, the demo backend no longer waits forever and
+  stops its generation, a failed backup snapshot is never uploaded, a second message to a busy
+  chat is refused. CI, the demo deployment and the dashboard were green on main.
+- main merged into phase-2 (25ad10d). Only CHANGELOG.md conflicted.
+- The MLflow import does a cut-off import again. The evaluation gate counts a score only on
+  the current version of the test set (the first 12 characters of its SHA-256 in
+  configs/eval/testsets.json). The rules and decisions no longer name development tools.
+- Problems and fixes: pip-audit turned red for mlflow 3.17.2 (fixed by 0.1.1). The package
+  version stayed 0.1.0 at the v0.1.1 tag. The tag is not moved; the fix comes with a test that
+  the package version, the newest changelog version and the latest tag agree. A real-model
+  test of the old Transformers code filled the Mac's memory, so such tests of old code are not
+  run again.
+- Tests: 423 unit tests passed on the Mac on phase-2. The 19 Mac tests and the 4 transformers
+  tests passed on the fixed code.
+
+Open:
+- Pull request to main: version 0.1.1, the version test, 9 package updates of Dependabot pull
+  request #22 (without vLLM 0.34.0, which needs the Kaggle smoke test first) and a Dependabot
+  rule that skips vLLM minor versions. Then close #22 and merge main into phase-2.
+- The owner checks data/annotations-local/fresh/questions.csv, then build-fresh.
+
+### Exact next step
+
+1. The pull request to main above, then 2.2.6 (questions over the group's own documents).
+
 ## Session 20 November 2026: start of Phase 2 and the evaluation datasets (step 2.1)
 
 - Branch phase-2 made from main (c6eac11) and pushed.
@@ -761,7 +804,7 @@ set +a
   `uv run pytest -m mac`
 - Transformers backend tests: `uv run --group demo pytest -m transformers`
 
-### Test results (coding assistant)
+### Test results
 
 | Run | Result |
 |---|---|
@@ -959,7 +1002,7 @@ set +a
 /Volumes/MacbookAPFS/Project/multiagent-ai-lab-local/tools/llama-swap-v268/llama-swap --config configs/llama-swap.yaml --listen 127.0.0.1:8080
 ```
 
-### Test results (coding assistant, through llama-swap from configs/llama-swap.yaml)
+### Test results (through llama-swap from configs/llama-swap.yaml)
 
 | Test | Result |
 |---|---|
@@ -1018,7 +1061,7 @@ Step: 0.2 Search database. Status: done.
 
 - Mac and GitHub in sync, all files from the last handover present, uv sync and
   mrag.config work, verification numbers unchanged, the rules file is only in
-  .git/info/exclude and no assistant names are on GitHub.
+  .git/info/exclude and no tool names are on GitHub.
 - Step 0.1 marked done (all its done-when checks passed).
 
 ### What was done
@@ -1029,7 +1072,7 @@ Step: 0.2 Search database. Status: done.
 - File check: the SHA-256 of compose.yaml starts with 91e40b0d630d. No Python file
   changed, so the verification numbers are unchanged.
 
-### Test results (owner and coding assistant)
+### Test results (with the owner)
 
 | Test | Result |
 |---|---|
@@ -1075,7 +1118,7 @@ Next session (connect the SSD first, then start Docker Desktop):
 ## Session 30 to 31 October 2026: step 0.1
 
 Step: 0.1 Project setup. Status: done.
-Sub-steps 0.1.1 and 0.1.2 written and tested by the coding assistant, then verified by the owner (output
+Sub-steps 0.1.1 and 0.1.2 written and tested, then verified by the owner (output
 and verification numbers matched). 0.1.3 organization and public repo created by the owner.
 0.1.4 first commits pushed, then the repo was deleted and created again with one fresh commit
 (decision D29). The earlier commits no longer exist on GitHub.
@@ -1086,8 +1129,8 @@ and verification numbers matched). 0.1.3 organization and public repo created by
 | Check | Result |
 |---|---|
 | uv run python -m mrag.config prints the settings | Passed (owner) |
-| Repo on GitHub with no data files | Passed. Checked by the coding assistant through the GitHub API after the repo was created again: 124 files, no .env, no database, nothing from data/private, data/public, scripts/ or .vscode/ |
-| The coding assistant has loaded its local rules file | Passed. Checked at the start of the next session on 31 October 2026 |
+| Repo on GitHub with no data files | Passed. Checked through the GitHub API after the repo was created again: 124 files, no .env, no database, nothing from data/private, data/public, scripts/ or .vscode/ |
+| The local rules file is loaded | Passed. Checked at the start of the next session on 31 October 2026 |
 | Verification numbers match (rule C13) | Passed (owner) |
 
 ### Owner decisions in this session
@@ -1102,13 +1145,13 @@ and verification numbers matched). 0.1.3 organization and public repo created by
 ### Files created
 
 pyproject.toml, uv.lock, .python-version, .gitignore, .env.example, LICENSE (official
-Apache-2.0 text from apache.org), README.md, CHANGELOG.md, a local rules file for the coding assistant (not in Git), docs/HANDOVER.md,
+Apache-2.0 text from apache.org), README.md, CHANGELOG.md, a local rules file (not in Git), docs/HANDOVER.md,
 src/mrag/__init__.py, src/mrag/config.py, src/mrag/db.py, migrations/env.py,
 migrations/script.py.mako and the planned empty folders (configs, data/annotations, results,
 tests/unit, tests/integration, tests/e2e, tests/fixtures, notebooks, demo, migrations/versions).
 data/private and data/public exist only locally.
 
-### Test results (run by the coding assistant on the Mac)
+### Test results (run on the Mac)
 
 | Test | Result |
 |---|---|
@@ -1155,11 +1198,11 @@ Verification numbers (rule C13): src/mrag/__init__.py 3543b4693a36, src/mrag/con
   milestones.md: status and decided items. ADR-005 title fixed (it said Phase 1, the decision says Phase 15).
 - .gitignore also ignores .vscode/ (personal editor settings).
 
-### Repo created again: no assistant names
+### Repo created again: no tool names
 
-- Owner's decision D29 and new rule C15: the coding assistant's rules file and settings stay
-  local (.git/info/exclude, never pushed). Repo files and commit messages name no assistant
-  product. Every such mention in README.md, CHANGELOG.md and docs/ now says "the coding assistant".
+- Owner's decision D29 and new rule C15: the local rules file and tool settings stay
+  local (.git/info/exclude, never pushed). Repo files and commit messages name no development
+  tools.
 - The GitHub repo was deleted and created again with one fresh commit, so the old
   history is gone. Checked: the GitHub API no longer finds the old commits.
 - Owner's rule C16: no "step", "phase" or plan numbers in code comments, config comments or commit

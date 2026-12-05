@@ -35,7 +35,7 @@ These are the owner's approved rules, copied word for word from WORK_PLAN.md sec
 |---|---|
 | C1 | Very easy English, step by step, with why each step is needed |
 | C2 | Flat modules in src/mrag/ for platform code only, with one exception: the agent harness is the package src/mrag/harness/ (D43), because its parts must work together as one unit. Run with uv run python -m mrag.<module>. Other tools live in top-level folders such as benchmarks/ |
-| C3 | Code files are written by the coding assistant in the project folder, only after the owner approves each change. Never through terminal commands such as heredoc |
+| C3 | Code files are written in the project folder only after the owner approves each change. Never through terminal commands such as heredoc |
 | C4 | Give a short hash check for every code file plus the Mac command to compute it |
 | C5 | Write every command in full. Never say "the command from step X". Group independent commands |
 | C6 | Git commands one per line (git add, git commit -m "...", git push), never chained with &&. Write the expected output under them. You only send output if it differs |
@@ -44,10 +44,10 @@ These are the owner's approved rules, copied word for word from WORK_PLAN.md sec
 | C9 | Notebook instructions: label every cell with a descriptive name (plus Markdown or Code) |
 | C10 | Steps use numbered sub-steps (for example 0.1.1, 0.1.2), each command block followed by a short Why |
 | C11 | Do not create files (README, docs, images) unless asked. Planned docs in this plan count as asked when their step starts |
-| C12 | Verification loop. For every step the coding assistant gives the code, the exact commands and the expected output, including the verification number of each Python code file. You run the commands with uv and compare. Everything matches: the step is done and you send nothing. Anything differs: you send only the different output. The coding assistant finds the real cause and gives the fix with new expected output. When an output can't be predicted exactly (for example real training results or live data), the coding assistant says so and you send that output before committing |
+| C12 | Verification loop. Every step comes with the code, the exact commands and the expected output, including the verification number of each Python code file. You run the commands with uv and compare. Everything matches: the step is done and you send nothing. Anything differs: you send only the different output. The real cause is found and the fix comes with new expected output. When an output can't be predicted exactly (for example real training results or live data), this is said in advance and you send that output before committing |
 | C13 | Verification number: the first 12 characters of the SHA-256 of the file's Python syntax tree, `ast.dump(ast.parse(...))`. Comments and formatting do not change it. You run one inline command that lists the files: `uv run python -c "import ast, hashlib ..."` |
 | C14 | Describe what each feature does in plain words in every file in the repo (code, docs, README, commit messages) |
-| C15 | Repo files and commit messages never name the coding assistant product or its files. Its rules file and settings stay local (D29) |
+| C15 | Repo files and commit messages never name the development tools or their files. The local rules file and tool settings stay out of Git (D29) |
 | C16 | Code comments, config comments and commit messages never use the words "step" or "phase" and never use plan numbers. Describe the change itself. The docs keep the plan numbering |
 
 Error handling, logging and type rules beyond ruff and mypy: REQUIRES CONFIRMATION when code starts.

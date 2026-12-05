@@ -16,6 +16,7 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
+- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 448 tests.
 - The 2WikiMultihopQA and MuSiQue test sets are split by groups of questions that share a supporting Wikipedia article, so no article that answers a test question is seen in dev. MuSiQue evidence names the paragraph number. The fresh set builder stops when no row is marked correct.
 - Plan: the test sets keep the official splits where dev and test share no document and are otherwise split by document with a fixed hash. A regression set of up to 400 dev questions per dataset serves the checks after each change.
 - Plan and docs: Swedish is evaluated in v1 (Q6). The MKQA data licence is CC BY-SA 3.0 as its authors state.
@@ -24,6 +25,11 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - Plan: the judge gets three reliability tests. Two more test sets are planned: fresh questions over recent public documents and questions over the group's own documents.
 - Plan and docs: the licences of the evaluation datasets are recorded as read at their sources on 20 November 2026. MuSiQue is CC BY 4.0. SPACE states no licence for its data.
 - Plan: the latest version tag now reads v0.1.1, also on the dashboard.
+
+### Fixed
+
+- The MLflow import of a result bundle that was cut off midway is done again instead of being skipped.
+- The evaluation gate counts a score only when it was made on the current version of the test set, so an old score cannot keep a limit green.
 
 ## [0.1.1] - 2026-12-05
 
@@ -192,5 +198,5 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - WORK_PLAN.md v1.9: product comparisons replaced by descriptions of the real features
   (decision D28, new rule C14).
 - README.md description replaced by "Work in Progress" until features exist.
-- WORK_PLAN.md: no assistant product names in repo files (decision D29, new rule C15).
+- WORK_PLAN.md: no development tool names in repo files (decision D29, new rule C15).
   Repo history started again with one fresh commit.

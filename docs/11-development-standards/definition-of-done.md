@@ -14,7 +14,7 @@
 
 1. Its done-when test passed and the result is recorded.
 2. Code has hash checks (C4) and is committed and pushed.
-2a. Your terminal output and verification numbers match the coding assistant's expected output (rules C12, C13).
+2a. Your terminal output and verification numbers match the expected output (rules C12, C13).
 3. CI is green.
 4. WORK_PLAN.md Current State and step status are updated.
 5. The answer ends with what to do next (rule S).

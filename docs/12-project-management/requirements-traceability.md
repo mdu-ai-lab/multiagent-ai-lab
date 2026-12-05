@@ -104,7 +104,7 @@ Components, entities and APIs per requirement are listed in each module document
 | R22 | Future company use (on-prem, audit trail, versioned releases) | Phase 15 | Planned |
 | R23 | A self-contained handover | Sections 1 and 15 | Planned |
 | R24 | Easy English, step by step, why for each step | Rule C1 | Planned |
-| R25 | Coding rules (flat modules, file creation by the coding assistant after approval, hashes, full commands, Git one per line, expected output, human style, no comma before and/or/but) | Section 5.2 | Planned |
+| R25 | Coding rules (flat modules, file changes only after approval, hashes, full commands, Git one per line, expected output, human style, no comma before and/or/but) | Section 5.2 | Planned |
 | R26 | One phase at a time with checks and permission. Done/not-done table after each phase. What to do next after each step | Rule P | Planned |
 | R27 | Copy-pasteable plan | This file | Done |
 | R28 | Repo owned by a GitHub organization from the start | Step 0.1, step 1.1 | Done (organization repo, protected main branch and pull request workflow) |

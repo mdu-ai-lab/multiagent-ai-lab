@@ -21,6 +21,6 @@
 | Performance | RAM, latency, load | scripts | Mac, Kaggle | 0.4, 5.5, 15.4 |
 | End-to-end | Upload to cited answer | pytest | CI | 13.5 |
 | Human check | 20 judged answers | sheet | Owner | 2.5 |
-| Verification loop | Local output and verification numbers match the coding assistant's expected output | Check command in WORK_PLAN.md section 5.2 | Mac | Every step from 0.1 (rules C12, C13) |
+| Verification loop | Local output and verification numbers match the expected output | Check command in WORK_PLAN.md section 5.2 | Mac | Every step from 0.1 (rules C12, C13) |
 
 Static checks on every push: ruff, mypy, pip-audit, secret scan (1.4).

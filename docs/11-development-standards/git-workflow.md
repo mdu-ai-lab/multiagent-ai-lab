@@ -22,4 +22,4 @@
 | Repo visibility | Public (keeps Actions and Pages free) | Rule Z |
 | Tool | gh command-line tool (Homebrew) for the ruleset and pull requests | D39 |
 
-Commit message format: one line that describes the change in plain words, with no plan numbers and no step or phase words (C16) and no name of the coding assistant product (C15).
+Commit message format: one line that describes the change in plain words, with no plan numbers and no step or phase words (C16) and no names of development tools (C15).
