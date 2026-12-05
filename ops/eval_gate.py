@@ -1,6 +1,7 @@
 # Checks the committed evaluation results in results/ against configs/eval/limits.yaml.
-# For each limit, the newest published result of that route, profile and dataset must report
-# the metric within its min and max. CI runs this on every push.
+# For each limit, the newest published result of that route, profile and dataset on the
+# current version of the test set must report the metric within its min and max. CI runs this
+# on every push.
 # Run: uv run python ops/eval_gate.py
 # Exit code 0 when every limit holds. Without limits it passes and says so.
 
@@ -18,6 +19,7 @@ from mrag.config import PROJECT_ROOT
 
 LIMITS_FILE = PROJECT_ROOT / "configs" / "eval" / "limits.yaml"
 RESULTS_DIR = PROJECT_ROOT / "results"
+TESTSETS_FILE = PROJECT_ROOT / "configs" / "eval" / "testsets.json"
 OK, FAIL = "OK", "FAIL"
 
 
@@ -87,20 +89,38 @@ def load_results(results_dir: Path = RESULTS_DIR) -> list[dict[str, Any]]:
     return results
 
 
-def newest_result(limit: Limit, results: list[dict[str, Any]]) -> dict[str, Any] | None:
+def current_versions(path: Path = TESTSETS_FILE) -> dict[str, set[str]]:
+    # The version of a test set is the first 12 characters of the SHA-256 of its file, as
+    # configs/eval/testsets.json lists them. A run records it as its parameter dataset.<name>
+    sets = json.loads(path.read_text())["sets"]
+    return {name: {file["sha256"][:12] for file in files.values()} for name, files in sets.items()}
+
+
+def newest_result(
+    limit: Limit, results: list[dict[str, Any]], versions: set[str] | None = None
+) -> dict[str, Any] | None:
+    # Without versions every result of the dataset matches. With them only results on one of
+    # these versions match
     matching = [
         result
         for result in results
         if result.get("route") == limit.route
         and result.get("params", {}).get("profile") == limit.profile
         and f"dataset.{limit.dataset}" in result.get("params", {})
+        and (versions is None or result["params"][f"dataset.{limit.dataset}"] in versions)
     ]
     return max(matching, key=lambda result: (result["started"], result["run_id"]), default=None)
 
 
-def check_limit(limit: Limit, results: list[dict[str, Any]]) -> Check:
-    result = newest_result(limit, results)
+def check_limit(
+    limit: Limit, results: list[dict[str, Any]], versions: dict[str, set[str]]
+) -> Check:
+    # Only a result on the current version of the test set counts, so an old score can never
+    # keep a limit green after the test set changed
+    result = newest_result(limit, results, versions.get(limit.dataset, set()))
     if result is None:
+        if newest_result(limit, results) is not None:
+            return Check(FAIL, limit.label(), "only results on an older version of the test set")
         return Check(FAIL, limit.label(), "no published result in results/")
     run = f"run {result['run_id']} of {result['started'][:10]}"
     value = result.get("metrics", {}).get(limit.metric)
@@ -119,6 +139,7 @@ def main() -> int:
         # The module values are read here, so tests can point them at other files
         limits = load_limits(LIMITS_FILE)
         results = load_results(RESULTS_DIR)
+        versions = current_versions(TESTSETS_FILE)
     except EvalGateError as error:
         print(error, file=sys.stderr)
         return 1
@@ -126,7 +147,7 @@ def main() -> int:
         print("No limits in configs/eval/limits.yaml yet, so there is nothing to check")
         print("RESULT: OK (0 limits)")
         return 0
-    checks = [check_limit(limit, results) for limit in limits]
+    checks = [check_limit(limit, results, versions) for limit in limits]
     for check in checks:
         print(f"{check.status:4}  {check.name}: {check.detail}")
     failed = sum(check.status == FAIL for check in checks)

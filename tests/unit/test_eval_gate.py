@@ -15,9 +15,13 @@ eval_gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(eval_gate)
 
 LIMIT = {"route": "qa", "profile": "mac", "dataset": "qasper", "metric": "f1", "min": 0.6}
+# The current versions of the test sets, as configs/eval/testsets.json would give them
+VERSIONS = {"qasper": {"abc123def456"}, "tatdqa": {"0123456789ab"}}
 
 
-def write_result(results_dir, run_id, started, f1, profile="mac", dataset="qasper"):
+def write_result(
+    results_dir, run_id, started, f1, profile="mac", dataset="qasper", version="abc123def456"
+):
     # A result file as export_results.py writes it
     data = {
         "route": "qa",
@@ -26,7 +30,7 @@ def write_result(results_dir, run_id, started, f1, profile="mac", dataset="qaspe
         "started": started,
         "status": "FINISHED",
         "tags": {},
-        "params": {"profile": profile, f"dataset.{dataset}": "abc123"},
+        "params": {"profile": profile, f"dataset.{dataset}": version},
         "metrics": {} if f1 is None else {"f1": f1},
     }
     path = results_dir / "qa" / f"{started[:10]}_{run_id}.json"
@@ -36,7 +40,7 @@ def write_result(results_dir, run_id, started, f1, profile="mac", dataset="qaspe
 
 def status(tmp_path, **limit):
     check = eval_gate.check_limit(
-        eval_gate.Limit(**LIMIT | limit), eval_gate.load_results(tmp_path)
+        eval_gate.Limit(**LIMIT | limit), eval_gate.load_results(tmp_path), VERSIONS
     )
     return check.status
 
@@ -90,7 +94,9 @@ def test_a_missing_or_broken_score_fails(tmp_path, f1):
 
 def test_a_real_exported_result_is_read(store):
     # The gate reads exactly the files export_results.py writes from MLflow
-    with tracing.run("qa", run_name="public test set", datasets={"qasper": "abc"}, publish=True):
+    with tracing.run(
+        "qa", run_name="public test set", datasets={"qasper": "abc123def456"}, publish=True
+    ):
         tracing.log_results({"f1": 0.7})
     export_results.export(store / "results")
     assert status(store / "results") == "OK"
@@ -99,6 +105,27 @@ def test_a_real_exported_result_is_read(store):
 
 def test_a_limit_without_results_fails(tmp_path):
     assert status(tmp_path) == "FAIL"
+
+
+def test_a_score_on_an_older_test_set_does_not_count(tmp_path):
+    # A good score from before the test set changed must not keep the limit green
+    write_result(tmp_path, "old", "2026-11-07T10:00:00+00:00", 0.9, version="111111111111")
+    check = eval_gate.check_limit(
+        eval_gate.Limit(**LIMIT), eval_gate.load_results(tmp_path), VERSIONS
+    )
+    assert (check.status, check.detail) == (
+        "FAIL",
+        "only results on an older version of the test set",
+    )
+    write_result(tmp_path, "new", "2026-11-06T10:00:00+00:00", 0.7)
+    assert status(tmp_path) == "OK"
+
+
+def test_the_real_manifest_gives_a_version_for_every_test_set():
+    versions = eval_gate.current_versions()
+    assert versions
+    for name, found in versions.items():
+        assert found and all(len(v) == 12 and int(v, 16) >= 0 for v in found), name
 
 
 @pytest.mark.parametrize(
@@ -124,6 +151,9 @@ def test_the_gate_fails_when_a_limit_breaks(tmp_path, monkeypatch, capsys):
     write_result(tmp_path / "results", "r1", "2026-11-07T10:00:00+00:00", 0.5)
     monkeypatch.setattr(eval_gate, "LIMITS_FILE", limits)
     monkeypatch.setattr(eval_gate, "RESULTS_DIR", tmp_path / "results")
+    manifest = tmp_path / "testsets.json"
+    manifest.write_text(json.dumps({"sets": {"qasper": {"test": {"sha256": "abc123def456" * 5}}}}))
+    monkeypatch.setattr(eval_gate, "TESTSETS_FILE", manifest)
     assert eval_gate.main() == 1
     output = capsys.readouterr().out
     assert "FAIL  qa mac qasper f1: 0.5 is below the minimum 0.6" in output
