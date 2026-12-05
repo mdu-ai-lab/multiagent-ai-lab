@@ -32,6 +32,10 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "torchvision"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # vLLM is pinned on purpose: configs/gpu_candidates.yaml names its version and a new
+      # version is smoke-tested on the Kaggle GPU before it is used
+      - dependency-name: "vllm"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     # Minor and patch updates come together in one pull request per lock file. Major
     # updates come one by one, because they can change how a package works
     groups:
