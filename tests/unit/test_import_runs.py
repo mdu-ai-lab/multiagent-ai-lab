@@ -74,6 +74,24 @@ def test_a_second_import_adds_nothing(bundle, mac, tmp_path):
     assert len(mac.search_runs([mac.get_experiment_by_name(gpu_smoke.ROUTE).experiment_id])) == 1
 
 
+def test_an_import_cut_off_midway_is_done_again(bundle, mac, tmp_path, monkeypatch):
+    # The first import stops after the run and its numbers exist but before its files
+    def cut_off(*args, **kwargs):
+        raise ConnectionError("MLflow server stopped")
+
+    monkeypatch.setattr(mac, "log_artifacts", cut_off)
+    with pytest.raises(ConnectionError):
+        import_runs.import_all(mac, tmp_path / "inbox")
+    monkeypatch.undo()
+    created, skipped = import_runs.import_all(mac, tmp_path / "inbox")
+    assert (len(created), skipped) == (1, 0)
+    experiment_id = mac.get_experiment_by_name(gpu_smoke.ROUTE).experiment_id
+    [run] = mac.search_runs([experiment_id])
+    assert run.info.run_id == created[0]
+    assert run.info.status == "FINISHED"
+    assert [item.path for item in mac.list_artifacts(run.info.run_id)] == ["answers.jsonl"]
+
+
 def test_a_file_that_is_not_a_bundle_is_refused(tmp_path, mac):
     folder = tmp_path / "inbox" / "other"
     folder.mkdir(parents=True)

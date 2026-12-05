@@ -37,11 +37,19 @@ def read_bundle(path: Path) -> dict[str, Any]:
 
 
 def already_imported(client: MlflowClient, bundle: dict[str, Any]) -> bool:
+    # An import ends the run as its very last call, so a run still RUNNING is left over from an
+    # import that was cut off. It is deleted and the bundle is imported again
     experiment = client.get_experiment_by_name(bundle["experiment"])
     if experiment is None:
         return False
     query = f"tags.`{SOURCE_TAG}` = '{bundle['source_run_id']}'"
-    return bool(client.search_runs([experiment.experiment_id], filter_string=query, max_results=1))
+    done = False
+    for run in client.search_runs([experiment.experiment_id], filter_string=query):
+        if run.info.status == "RUNNING":
+            client.delete_run(run.info.run_id)
+        else:
+            done = True
+    return done
 
 
 def import_bundle(client: MlflowClient, folder: Path) -> str | None:
