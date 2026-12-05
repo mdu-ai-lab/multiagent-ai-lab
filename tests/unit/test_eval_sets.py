@@ -2,6 +2,7 @@
 # datasets. The real build runs on the downloaded data in data/public/.
 
 import csv
+import gzip
 import hashlib
 import json
 import random
@@ -233,6 +234,85 @@ def test_scandiqa_is_split_again_by_article(root):
     splits = {item.split for item in sets["dev"] + sets["test"]}
     assert len(splits) == 1
     assert all(item.answers == [] and not item.answerable for item in sets["dev"] + sets["test"])
+
+
+def mkqa_row(example_id, question):
+    answers = {"sv": [{"type": "entity", "text": "a", "aliases": []}]}
+    return {"example_id": example_id, "queries": {"sv": question}, "answers": answers}
+
+
+def test_mkqa_takes_the_scandiqa_side_and_keeps_the_same_text_together(tmp_path):
+    # The ids and the article are chosen so that the hash of each id alone gives the other side
+    side = eval_sets.hashed_split
+    title = next(f"A{n}" for n in range(100) if side("scandiqa-sv", f"A{n}") != side("mkqa", "1"))
+    other = next(n for n in range(3, 100) if side("mkqa", str(n)) != side("mkqa", "2"))
+    write_jsonl(
+        tmp_path / "scandiqa-sv/val.jsonl",
+        [{"id": 1, "question": "Vem?", "answer": "", "has_answer": False, "title_en": title}],
+    )
+    write_jsonl(tmp_path / "scandiqa-sv/test.jsonl", [])
+    rows = [mkqa_row(1, "Vem?"), mkqa_row(2, "Var ligger X?"), mkqa_row(other, "var ligger x")]
+    rows.append(mkqa_row(999, "VEM"))
+    (tmp_path / "mkqa").mkdir()
+    with gzip.open(tmp_path / "mkqa" / "mkqa.jsonl.gz", "wt", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(row) + "\n" for row in rows)
+    sets = eval_sets.build_dataset("mkqa", tmp_path)
+    split = {item.id: item.split for item in sets["dev"] + sets["test"]}
+    assert split["mkqa:1"] == split["mkqa:999"] == side("scandiqa-sv", title)
+    assert split["mkqa:2"] == split[f"mkqa:{other}"]
+
+
+def test_tatdqa_leaves_out_dev_pages_of_a_report_in_test(tmp_path):
+    def report(uid, source):
+        question = {
+            "uid": f"q{uid}",
+            "question": "How much?",
+            "answer": "1",
+            "answer_type": "span",
+            "scale": "",
+            "derivation": "",
+        }
+        return {"doc": {"uid": uid, "page": 1, "source": source}, "questions": [question]}
+
+    folder = tmp_path / "tatdqa"
+    for split, uid in (("dev", "d1"), ("dev", "d2"), ("test", "t1")):
+        pdfs = folder / f"tatdqa_docs_{split}" / split
+        pdfs.mkdir(parents=True, exist_ok=True)
+        (pdfs / f"{uid}.pdf").write_bytes(b"")
+    dev = [report("d1", "shared_2019.pdf"), report("d2", "own_2019.pdf")]
+    (folder / "tatdqa_dataset_dev.json").write_text(json.dumps(dev))
+    (folder / "tatdqa_dataset_test_gold.json").write_text(
+        json.dumps([report("t1", "shared_2019.pdf")])
+    )
+    sets = eval_sets.build_dataset("tatdqa", tmp_path)
+    assert [item.id for item in sets["dev"]] == ["tatdqa:qd2"]
+    assert [(item.id, item.group) for item in sets["test"]] == [("tatdqa:qt1", "shared_2019.pdf")]
+
+
+def test_peersum_leaves_out_a_dev_copy_of_a_test_paper(tmp_path):
+    def paper(paper_id, label, title, abstract):
+        return {
+            "paper_id": paper_id,
+            "paper_title": title,
+            "paper_abstract": abstract,
+            "paper_acceptance": "accept",
+            "meta_review": "m",
+            "label": label,
+            "review_ids": ["r"],
+            "review_ratings": [5],
+        }
+
+    write_jsonl(
+        tmp_path / "peersum/peersum_huggingface.jsonl",
+        [
+            paper("iclr_a", "val", "Same Paper", "An abstract."),
+            paper("iclr_b", "val", "Other Paper", "An abstract."),
+            paper("nips_a", "test", "same paper", "An  abstract"),
+        ],
+    )
+    sets = eval_sets.build_dataset("peersum", tmp_path)
+    assert [item.id for item in sets["dev"]] == ["peersum:iclr_b"]
+    assert [item.id for item in sets["test"]] == ["peersum:nips_a"]
 
 
 def test_swefaq_fleurs_and_cord_read_their_formats(root):

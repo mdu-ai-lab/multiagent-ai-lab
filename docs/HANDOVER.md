@@ -24,6 +24,7 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   stops its generation, a failed backup snapshot is never uploaded, a second message to a busy
   chat is refused. CI, the demo deployment and the dashboard were green on main.
 - main merged into phase-2 (25ad10d). Only CHANGELOG.md conflicted.
+- Test sets, builder version 3: an outside review found questions, reports and papers shared between dev and test. Measured before: 168 ScandiQA test questions in MKQA dev, 163 MKQA test questions in ScandiQA dev, 16 MKQA questions with the same text on both sides, 98 TAT-DQA reports on both sides and 2 PeerSum papers on both sides. After: 0 for each. 346 MKQA questions changed side and ScandiQA is unchanged. TAT-DQA dev has 216 questions from 22 reports. 12 of the 15 sets are byte-identical to before. Two builds gave identical files and every regression set is part of its dev set.
 - The MLflow import does a cut-off import again. The evaluation gate counts a score only on
   the current version of the test set (the first 12 characters of its SHA-256 in
   configs/eval/testsets.json). The rules and decisions no longer name development tools.

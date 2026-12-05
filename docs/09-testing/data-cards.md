@@ -55,7 +55,7 @@
 | Files | tatdqa_dataset_dev.json, tatdqa_dataset_test_gold.json and the PDF pages of both (332 MB) |
 | Content | Dev: 1,644 questions over 274 financial report documents. Test (with the answers released in January 2024): 1,663 questions over 277 documents. Answer types: arithmetic, span, multi-span and count |
 | Use | Tables and calculations (steps 11.1, 11.4) |
-| Pool for 2.2 | Dev and test |
+| Pool for 2.2 | Dev and test. The official dev and test sets hold pages of the same 98 annual reports. The official test set stays whole (1,663 questions) and dev keeps only the 216 questions from the 22 reports that are not in test |
 | Official scorer | Not checked yet (2.3) |
 | Limits | Financial reports only. Google Drive addresses can change. The pinned SHA-256 shows any change |
 
@@ -94,7 +94,7 @@
 | Files | peersum_huggingface.jsonl (476 MB) |
 | Content | 14,993 papers from ICLR 2018 to 2022 and NeurIPS 2021 and 2022: 11,992 train, 1,496 val and 1,505 test. Each paper has its meta-review (the summary), its title and abstract, the acceptance result and a median of 11 comments: official reviews with a rating from 1 to 10 and a confidence, author answers and public comments (rating -1) |
 | Use | Review summary (steps 9.2, 9.3). Replaces SPACE (Q4) |
-| Pool for 2.2 | Val and test |
+| Pool for 2.2 | Val and test. Two papers were sent to ICLR and later to NeurIPS and are in val and test with different ids. The two val copies are left out |
 | Official scorer | None |
 | Limits | Reviews of scientific papers, not of products or hotels. A meta-review is written for an accept or reject decision. The comments carry no dates, so the "trend over time" statistic of 9.2 cannot be tested on PeerSum |
 
@@ -185,7 +185,7 @@
 | Files | mkqa.jsonl.gz (11.9 MB), one file with all 26 languages |
 | Content | 10,000 questions, each with its Swedish wording and Swedish answers. 1,427 have the answer type unanswerable. The other types: entity (4,218), long answer (1,815), date (1,174), number (485), number with unit (394), short phrase (349) and yes or no (138) |
 | Use | Questions without documents and refusal in Swedish (steps 2.4, 6.4) and later web search (Phase 8) |
-| Pool for 2.2 | All 10,000 (one public set) |
+| Pool for 2.2 | All 10,000 (one public set). ScandiQA uses the same questions, so a question that is also in ScandiQA takes the side of its ScandiQA article. Questions with the same Swedish text stay on one side |
 | Official scorer | mkqa_eval.py in the authors' GitHub repo (checked in 2.3) |
 | Limits | No documents: it tests knowledge and refusal, not reading. The questions come from Natural Questions in English and were translated by people |
 

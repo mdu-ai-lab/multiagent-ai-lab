@@ -16,7 +16,8 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
-- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 449 tests.
+- The MKQA, TAT-DQA and PeerSum test sets no longer share questions, reports or papers with their dev sets: a MKQA question also in ScandiQA takes the side of its ScandiQA article and questions with the same text stay together, TAT-DQA leaves out dev pages from reports in the official test set and PeerSum leaves out a val copy of a test paper. The builder version is 3.
+- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 452 tests.
 - The 2WikiMultihopQA and MuSiQue test sets are split by groups of questions that share a supporting Wikipedia article, so no article that answers a test question is seen in dev. MuSiQue evidence names the paragraph number. The fresh set builder stops when no row is marked correct.
 - Plan: the test sets keep the official splits where dev and test share no document and are otherwise split by document with a fixed hash. A regression set of up to 400 dev questions per dataset serves the checks after each change.
 - Plan and docs: Swedish is evaluated in v1 (Q6). The MKQA data licence is CC BY-SA 3.0 as its authors state.

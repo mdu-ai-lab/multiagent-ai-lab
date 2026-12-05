@@ -17,9 +17,11 @@ import csv
 import gzip
 import hashlib
 import json
+import re
 import sys
+import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, Literal
 
@@ -28,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from mrag.config import PROJECT_ROOT, get_settings
 from mrag.eval_data import CATALOG_FILE, sha256_of
 
-BUILDER_VERSION = "2"
+BUILDER_VERSION = "3"
 MANIFEST_FILE = PROJECT_ROOT / "configs" / "eval" / "testsets.json"
 SPLIT_SALT = "mrag-split-1"
 REGRESSION_SALT = "mrag-regression-1"
@@ -110,6 +112,30 @@ def in_dev(dataset: str, key: str) -> bool:
 
 def hashed_split(dataset: str, key: str) -> Split:
     return "dev" if in_dev(dataset, key) else "test"
+
+
+def same_text(text: str) -> str:
+    # Lower case words without punctuation, to find the same question written twice
+    return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", text).lower()))
+
+
+def linked_groups(links: Iterable[tuple[str, str]]) -> dict[str, str]:
+    # Keys joined by a link end in one group (union-find). A group is named by its smallest
+    # key, because a root is only ever joined under a smaller root
+    parent: dict[str, str] = {}
+
+    def root(key: str) -> str:
+        parent.setdefault(key, key)
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    for one, other in links:
+        first, second = root(one), root(other)
+        if first != second:
+            parent[max(first, second)] = min(first, second)
+    return {key: root(key) for key in parent}
 
 
 def article_groups(answers: dict[str, set[str]]) -> dict[str, str]:
@@ -293,8 +319,17 @@ def tatdqa(root: Path) -> Iterator[Item]:
         "dev": ("tatdqa_dataset_dev.json", "tatdqa_docs_dev/dev"),
         "test": ("tatdqa_dataset_test_gold.json", "tatdqa_docs_test/test"),
     }
-    for split, (name, folder) in files.items():
-        for doc in json.loads((root / "tatdqa" / name).read_text(encoding="utf-8")):
+    docs = {
+        split: json.loads((root / "tatdqa" / name).read_text(encoding="utf-8"))
+        for split, (name, _) in files.items()
+    }
+    # The official splits hold pages of the same annual reports. The official test set stays
+    # and a dev page whose report is also in test is left out
+    test_reports = {doc["doc"]["source"] for doc in docs["test"]}
+    for split, (_, folder) in files.items():
+        for doc in docs[split]:
+            if split == "dev" and doc["doc"]["source"] in test_reports:
+                continue
             uid = doc["doc"]["uid"]
             page = doc["doc"]["page"]
             pdf = root / "tatdqa" / folder / f"{uid}.pdf"
@@ -306,7 +341,7 @@ def tatdqa(root: Path) -> Iterator[Item]:
                     language="en",
                     route="calc",
                     task="table_qa",
-                    group=uid,
+                    group=doc["doc"]["source"],
                     question=question["question"],
                     source=Source(path=relative(root, pdf), locator=f"{uid}#page={page}"),
                     answers=[question["answer"]],
@@ -379,8 +414,16 @@ def text_of_list(paragraphs: Any) -> str:
 def peersum(root: Path) -> Iterator[Item]:
     path = root / "peersum" / "peersum_huggingface.jsonl"
     splits: dict[str, Split] = {"val": "dev", "test": "test"}
-    for row in jsonl(path):
-        if row["label"] not in splits:
+    rows = [row for row in jsonl(path) if row["label"] in splits]
+
+    # A paper sent to two conferences has two ids. A dev paper with the title and abstract of
+    # a test paper is left out
+    def paper(row: dict[str, Any]) -> tuple[str, str]:
+        return same_text(row["paper_title"]), same_text(row["paper_abstract"])
+
+    test_papers = {paper(row) for row in rows if row["label"] == "test"}
+    for row in rows:
+        if row["label"] == "val" and paper(row) in test_papers:
             continue
         ratings = [rating for rating in row["review_ratings"] if rating >= 0]
         yield Item(
@@ -515,8 +558,31 @@ def mkqa(root: Path) -> Iterator[Item]:
     path = root / "mkqa" / "mkqa.jsonl.gz"
     with gzip.open(path, "rt", encoding="utf-8") as handle:
         rows = [json.loads(line) for line in handle if line.strip()]
+    # ScandiQA is made from the same Natural Questions, so a question in both datasets takes
+    # the side of its ScandiQA article. Questions with the same text count as one question
+    scandiqa_rows = [
+        row for name in ("val.jsonl", "test.jsonl") for row in jsonl(root / "scandiqa-sv" / name)
+    ]
+    links: list[tuple[str, str]] = []
+    for row in scandiqa_rows:
+        links.append((f"id:{row['id']}", f"article:{row['title_en']}"))
+        links.append((f"id:{row['id']}", f"text:{same_text(row['question']) or row['id']}"))
+    for row in rows:
+        text = same_text(row["queries"]["sv"]) or row["example_id"]
+        links.append((f"id:{row['example_id']}", f"text:{text}"))
+    groups = linked_groups(links)
+    sides: dict[str, Split] = {}
+    for row in scandiqa_rows:
+        group = groups[f"article:{row['title_en']}"]
+        side = hashed_split("scandiqa-sv", row["title_en"])
+        if sides.setdefault(group, side) != side:
+            raise SetError(f"mkqa: ScandiQA questions of {group} are in both dev and test")
     for row in rows:
         key = str(row["example_id"])
+        # The smallest key of a group without ScandiQA is "id:" and its smallest question id,
+        # so a question alone keeps the split of its own id
+        group = groups[f"id:{key}"]
+        split = sides.get(group) or hashed_split("mkqa", group.removeprefix("id:"))
         found = row["answers"]["sv"]
         kinds = [answer["type"] for answer in found]
         answers: list[JsonValue] = []
@@ -527,11 +593,11 @@ def mkqa(root: Path) -> Iterator[Item]:
         yield Item(
             id=f"mkqa:{key}",
             dataset="mkqa",
-            split=hashed_split("mkqa", key),
+            split=split,
             language="sv",
             route="chat",
             task="closed_book",
-            group=key,
+            group=group.removeprefix("id:"),
             question=row["queries"]["sv"],
             source=Source(path=relative(root, path), locator=key),
             answers=answers,

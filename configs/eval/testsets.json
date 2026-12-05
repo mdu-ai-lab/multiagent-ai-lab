@@ -1,5 +1,5 @@
 {
-  "builder_version": "2",
+  "builder_version": "3",
   "datasets_yaml_sha256": "7157aa94b88599b9a5c1ee5407a52c4eb5eb54b4f8ef1ba07ede0a5ccccddd76",
   "sets": {
     "2wikimultihopqa": {
@@ -140,19 +140,19 @@
     },
     "mkqa": {
       "dev": {
-        "items": 1976,
-        "sha256": "dc0280af87155cae74bf11398fcfa504bd210e666ba386687fd6bd8e6aa30f96",
-        "unanswerable": 358
+        "items": 1968,
+        "sha256": "7be19c4c1e85338c0b5a53b01f71c341296f44a5ecbca6d30ab6e9008a5bc9f8",
+        "unanswerable": 344
       },
       "regression": {
         "items": 400,
-        "sha256": "dd7bf34dbcb5fafe4642691ad1ea6a3aa3081d807a6eed65ad6a22e6254b632e",
-        "unanswerable": 72
+        "sha256": "242353db42186e3f1c560bb67d6cf1fc9ef5fc834460f29a5952b2ec89fc541c",
+        "unanswerable": 70
       },
       "test": {
-        "items": 8024,
-        "sha256": "5df23df41f12f09d4b4ef91971fc77f937b0434a5c2025eb49ff0740f319daa5",
-        "unanswerable": 1361
+        "items": 8032,
+        "sha256": "b6b4b9165c50c64d198646ab5b387eade8080d80efd2918f6c5ade43b2c3b74c",
+        "unanswerable": 1375
       }
     },
     "musique": {
@@ -174,8 +174,8 @@
     },
     "peersum": {
       "dev": {
-        "items": 1496,
-        "sha256": "3698a90947a54450890e214e2b1687db1961e9e2a84da20b9e141c86b006be5e",
+        "items": 1494,
+        "sha256": "f15db97719250cd6c76a6709ec0dbc3e4091ee2ef1e84635e6a3267d9c894fc7",
         "unanswerable": 0
       },
       "regression": {
@@ -242,18 +242,18 @@
     },
     "tatdqa": {
       "dev": {
-        "items": 1644,
-        "sha256": "6e05417d454f0458a650c0ccc3e25afe2c93f854aa5f84e87dbb764cb84bccfa",
+        "items": 216,
+        "sha256": "dd3e5e65feba8afb3aabb105aa12dc605a02f826672651caac321fc77db7c1f3",
         "unanswerable": 0
       },
       "regression": {
-        "items": 400,
-        "sha256": "f1435457a0d9ae6120d02b1fb145ec8f9b54ed62d205f9eb1554c17b4dd8ec28",
+        "items": 216,
+        "sha256": "dd3e5e65feba8afb3aabb105aa12dc605a02f826672651caac321fc77db7c1f3",
         "unanswerable": 0
       },
       "test": {
         "items": 1663,
-        "sha256": "8d9cdd4492e7bb1fa6aa90e9c52ed31128324a9f98cf986ebf0aafcf3e1b54c1",
+        "sha256": "e9a44451e59b45295a337645eeb92455ecde83f14add267bf5a2d6329fe1369a",
         "unanswerable": 0
       }
     }
