@@ -5,6 +5,7 @@
 # Quick check (needs the model server running): uv run python -m mrag.llm_client
 
 import base64
+import queue
 import re
 import threading
 from collections.abc import Iterator
@@ -362,6 +363,21 @@ class OpenAIServerClient:
         return results
 
 
+def stop_when_set(flag: threading.Event) -> Any:
+    # A stopping rule for generate in transformers, checked after every token: the generation
+    # ends once the flag is set. torch and transformers come only with the demo group
+    import torch
+    from transformers import StoppingCriteria
+
+    class StopWhenSet(StoppingCriteria):  # type: ignore[misc]
+        def __call__(self, input_ids: Any, scores: Any, **kwargs: Any) -> Any:
+            return torch.full(
+                (input_ids.shape[0],), flag.is_set(), dtype=torch.bool, device=input_ids.device
+            )
+
+    return StopWhenSet()
+
+
 class TransformersClient:
     # Loads each model on first use. Chat only: embedding and reranking for this
     # backend come with the retrieval work of the demo
@@ -473,17 +489,31 @@ class TransformersClient:
         thinking: bool = False,
         timeout: float | None = None,
     ) -> Iterator[str]:
-        from transformers import TextIteratorStreamer
+        from transformers import StoppingCriteriaList, TextIteratorStreamer
 
         processor, model = self.load(role)
         inputs = self.inputs(processor, model, messages, thinking)
+        # The time limit of the request also limits the wait for each piece of text
         streamer = TextIteratorStreamer(
-            processor.tokenizer, skip_prompt=True, skip_special_tokens=True
+            processor.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=timeout
         )
-        worker = threading.Thread(
-            target=model.generate,
-            kwargs={**inputs, **self.generate_args(max_tokens, temperature), "streamer": streamer},
-        )
+        stop = threading.Event()
+        failed: list[Exception] = []
+
+        def generate() -> None:
+            # Runs in its own thread. An error still ends the stream and is raised by the reader
+            try:
+                model.generate(
+                    **inputs,
+                    **self.generate_args(max_tokens, temperature),
+                    streamer=streamer,
+                    stopping_criteria=StoppingCriteriaList([stop_when_set(stop)]),
+                )
+            except Exception as error:  # noqa: BLE001
+                failed.append(error)
+                streamer.end()
+
+        worker = threading.Thread(target=generate, daemon=True)
         # This streamer gives text pieces, not token counts, so the trace has no tokens here
         with tracing.model_call(
             role, self.models[role].name, chat_inputs(messages, max_tokens, thinking, None)
@@ -494,21 +524,31 @@ class TransformersClient:
                 # With thinking on, hold back everything up to the end of the reasoning
                 buffer = ""
                 answer_started = not thinking
-                for piece in streamer:
-                    if answer_started:
-                        if piece:
-                            pieces.append(piece)
-                            yield piece
-                        continue
-                    buffer += piece
-                    if "</think>" in buffer:
-                        answer_started = True
-                        rest = buffer.split("</think>", 1)[1].lstrip()
-                        if rest:
-                            pieces.append(rest)
-                            yield rest
+                try:
+                    for piece in streamer:
+                        if answer_started:
+                            if piece:
+                                pieces.append(piece)
+                                yield piece
+                            continue
+                        buffer += piece
+                        if "</think>" in buffer:
+                            answer_started = True
+                            rest = buffer.split("</think>", 1)[1].lstrip()
+                            if rest:
+                                pieces.append(rest)
+                                yield rest
+                except queue.Empty as error:
+                    raise ModelUnavailableError(
+                        f"The model gave no text within {timeout:g} s"
+                    ) from error
+                if failed:
+                    raise LLMError(f"The model failed while writing: {failed[0]}") from failed[0]
                 worker.join()
             finally:
+                # A stopped, failed or timed-out answer also stops the generation after its
+                # current token, so the model does not keep writing text nobody reads
+                stop.set()
                 call.output = "".join(pieces)
 
     def embed(

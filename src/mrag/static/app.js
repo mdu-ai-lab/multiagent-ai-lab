@@ -42,6 +42,8 @@ let currentId = null;    // the open chat
 let guestLeft = config.guest_left;
 let pending = [];        // files attached to the next message
 let busy = false;        // true while waiting for a reply
+let shown = 0;           // counts every switch of the open chat (see showChat)
+const removed = new Set(); // chats deleted on this page
 
 // ---------- Small helpers ----------
 
@@ -346,16 +348,23 @@ function historyItem(chat) {
   return item;
 }
 
+// Every switch of the open chat goes through here. A reply that is still streaming compares
+// the count, so it never sends the page back to its chat after the user has left it
+function showChat(id) {
+  currentId = id;
+  shown += 1;
+}
+
 async function openChat(id) {
   const chat = chats.find((c) => c.id === id);
   if (!chat) return;
   if (isGuest) {
-    currentId = id;
+    showChat(id);
     renderMessages(chat.messages);
   } else {
     try {
       const data = await api("/v1/chats/" + encodeURIComponent(id));
-      currentId = id;
+      showChat(id);
       renderMessages(data.messages.map(fromServer));
     } catch (err) {
       await loadChats();
@@ -367,7 +376,7 @@ async function openChat(id) {
 }
 
 function startNewChat() {
-  currentId = null;
+  showChat(null);
   pending = [];
   renderAttachments();
   renderMessages([]);
@@ -380,7 +389,7 @@ function startNewChat() {
 // Used by Settings > Data > Delete all chats
 function clearAllChats() {
   chats = [];
-  currentId = null;
+  showChat(null);
   renderMessages([]);
   renderHistory();
 }
@@ -481,6 +490,7 @@ async function renameChat(chat, title) {
 }
 
 async function deleteChat(id) {
+  removed.add(id);
   try {
     await api("/v1/chats/" + encodeURIComponent(id), { method: "DELETE" });
   } catch (err) {
@@ -488,7 +498,7 @@ async function deleteChat(id) {
   }
   chats = chats.filter((c) => c.id !== id);
   if (currentId === id) {
-    currentId = null;
+    showChat(null);
     renderMessages([]);
   }
   renderHistory();
@@ -576,6 +586,19 @@ function renderMessages(list) {
 
 // ---------- Sending ----------
 
+// Moves a chat whose answer just ended to the top of the list. A guest's messages are kept
+// on this page only
+function keepInList(opened, userMsg, reply) {
+  let chat = chats.find((c) => c.id === opened.chat_id);
+  if (!chat) {
+    chat = { id: opened.chat_id, title: opened.title, messages: [] };
+    chats.push(chat);
+  }
+  chat.updated_at = nowSeconds();
+  if (isGuest) chat.messages.push(userMsg, reply);
+  renderHistory();
+}
+
 async function sendMessage() {
   if (isGuest && guestLeft <= 0) {
     showAuthModal("limit");
@@ -602,7 +625,11 @@ async function sendMessage() {
   const reply = { role: "assistant", text: "", mode: null };
   let replyNode = null;
   let opened = null;
+  // The user may open another chat while this answer streams. Then the answer is only saved
+  const shownAtSend = shown;
+  const stillHere = () => shown === shownAtSend;
   const show = () => {
+    if (!stillHere()) return;
     const node = messageNode(reply);
     (replyNode || typing).replaceWith(node);
     replyNode = node;
@@ -629,29 +656,30 @@ async function sendMessage() {
   if (!replyNode) show();
 
   if (opened) {
-    // The server saved the question and the answer. Update the list so it moves to the top
-    currentId = opened.chat_id;
     if (isGuest) guestLeft = Math.max(0, guestLeft - 1);
-    let chat = chats.find((c) => c.id === opened.chat_id);
-    if (!chat) {
-      chat = { id: opened.chat_id, title: opened.title, messages: [] };
-      chats.push(chat);
-    }
-    chat.updated_at = nowSeconds();
-    if (isGuest) chat.messages.push(userMsg, reply);
-    renderHistory();
-    if (reply.mode !== "error") {
-      // The saved answer, shown in Markdown the server made safe
-      try {
-        const data = await api("/v1/chats/" + encodeURIComponent(opened.chat_id));
-        const last = data.messages[data.messages.length - 1];
-        if (last && last.role === "assistant" && last.html) {
-          reply.html = last.html;
-          show();
+    if (stillHere()) {
+      currentId = opened.chat_id;
+      keepInList(opened, userMsg, reply);
+      if (reply.mode !== "error") {
+        // The saved answer, shown in Markdown the server made safe
+        try {
+          const data = await api("/v1/chats/" + encodeURIComponent(opened.chat_id));
+          const last = data.messages[data.messages.length - 1];
+          if (last && last.role === "assistant" && last.html) {
+            reply.html = last.html;
+            show();
+          }
+        } catch (err) {
+          // the plain text stays
         }
-      } catch (err) {
-        // the plain text stays
       }
+    } else {
+      // The user left this chat while its answer streamed. The page stays where the user is and
+      // a chat deleted meanwhile does not come back. The server's list is right for users
+      if (!isGuest) await loadChats();
+      else if (!removed.has(opened.chat_id)) keepInList(opened, userMsg, reply);
+      // Back in this chat: show it again with the saved answer
+      if (currentId === opened.chat_id) await openChat(opened.chat_id);
     }
   }
 

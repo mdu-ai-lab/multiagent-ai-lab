@@ -23,7 +23,23 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - Plan: the evaluation saves the answer and score of every question with an error label, compares two setups on the same questions and checks its metrics against the official scorers of the datasets.
 - Plan: the judge gets three reliability tests. Two more test sets are planned: fresh questions over recent public documents and questions over the group's own documents.
 - Plan and docs: the licences of the evaluation datasets are recorded as read at their sources on 20 November 2026. MuSiQue is CC BY 4.0. SPACE states no licence for its data.
-- Plan: the latest version tag now reads v0.1.0, also on the dashboard.
+- Plan: the latest version tag now reads v0.1.1, also on the dashboard.
+
+## [0.1.1] - 2026-12-05
+
+### Security
+
+- MLflow 3.18.0 replaces 3.17.2 for the platform client and the local server, because 3.17.2 has advisory CVE-2026-53995. The MLflow database was upgraded with mlflow db upgrade. The upgrade kept all 4 experiments and 16 runs.
+
+### Fixed
+
+- Chat page: opening another chat, starting a new one or deleting one while an answer is still streaming no longer sends the next message to the old chat. A chat deleted during an answer no longer comes back to the list.
+- Demo backend (Transformers): an answer no longer waits forever when the model fails while writing. It also keeps to the request's time limit and stops generating as soon as the answer is stopped.
+- Backup: a Qdrant snapshot or database copy that fails is deleted before the upload, so it never replaces the last good copy on Drive. The restore test fails when a database copy is missing on Drive although the database exists on the Mac.
+- Chat API: a second message to a chat whose answer is still running is refused with the error chat_busy, so the questions and answers of a chat are always saved in turn.
+
+### Changed
+
 - The health check waits 30 s instead of 5 s between its 3 tries after a server error, because a GitHub commit page answered HTTP 503 for a short time after a merge.
 
 ## [0.1.0] - 2026-11-20
