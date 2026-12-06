@@ -7,7 +7,9 @@
 #   a paired bootstrap and the number of answers that changed.
 # The route gets only the question, never the reference answers. Each run has its own folder
 # in data/eval-runs/ (not in Git).
+# The route no_documents is the baseline: the main model without documents or search.
 # Run: uv run python -m mrag.eval_run run mkqa dev --route chat --limit 100
+#      uv run python -m mrag.eval_run run mkqa regression --route no_documents
 #      uv run python -m mrag.eval_run rescore <name>
 #      uv run python -m mrag.eval_run compare <name> <other name>
 
@@ -22,7 +24,7 @@ import sys
 import threading
 import uuid
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +44,8 @@ from mrag.harness.loop import Events
 ANSWER_TASKS = ("closed_book", "qa", "multi_hop", "table_qa", "document_qa")
 # What a refusal is scored as where the dataset has its own reference for "no answer"
 NO_ANSWER = {"mkqa": "", "qasper": "Unanswerable", "longdocurl": "Not answerable"}
+# The exact text the baseline route answers when it does not know
+REFUSAL = "NO ANSWER"
 # The scores whose means are logged and compared. correct is 1 for a right answer
 SCORE_KEYS = ("correct", "exact_match", "f1", "score")
 # A plain number: digits with at most one decimal point. Python's float() reads more, such as
@@ -59,12 +63,24 @@ class RunError(Exception):
     pass
 
 
+def no_documents_route(handle: harness.Harness) -> Iterator[str]:
+    # The baseline: the main model alone, without documents or search, told to give only a
+    # short answer or the refusal text. It runs only in evaluations, never in the chat page
+    return handle.answer("no_documents_system")
+
+
+# The routes of the platform and the baseline route
+ROUTES: dict[str, harness.Route] = {**service.ROUTES, "no_documents": no_documents_route}
+# The routes that report their refusals, each with its refusal text
+REFUSAL_TEXTS = {"no_documents": REFUSAL}
+
+
 @dataclass(frozen=True)
 class Answer:
     id: str
     answer: str
-    # True or False when the route reports its refusals, None while it does not. No route
-    # reports them yet
+    # True or False when the route reports its refusals (only no_documents), None while it
+    # does not
     refused: bool | None
     # The kind of harness error, for example time_limit. A failed answer keeps no text
     error: str | None
@@ -170,25 +186,35 @@ def read_scores(folder: Path) -> list[Score]:
 # Asking the questions
 
 
+def refused(route: str, text: str) -> bool | None:
+    # True or False for a route that reports its refusals, None for the others. Only the exact
+    # refusal text counts. Case, spaces and a full stop at the end are ignored, so "No answer."
+    # is a refusal and "No answer is known" is an answer
+    refusal = REFUSAL_TEXTS.get(route)
+    if refusal is None:
+        return None
+    return text.strip().removesuffix(".").strip().casefold() == refusal.casefold()
+
+
 def ask(item: Item, route: str) -> Answer:
     # Only the question goes to the route. A model server that is down stops the run, because
     # every later answer would fail the same way. Other errors are saved with the answer
     if item.question is None:
         raise RunError(f"{item.id} has no question")
-    events = harness.run(harness.Request(item.question, route=route), service.ROUTES)
+    events = harness.run(harness.Request(item.question, route=route), ROUTES)
     try:
-        return answer_of(item, events)
+        return answer_of(item, route, events)
     finally:
         events.close()
 
 
-def answer_of(item: Item, events: Events) -> Answer:
+def answer_of(item: Item, route: str, events: Events) -> Answer:
     for event in events:
         if isinstance(event, harness.Done):
             return Answer(
                 item.id,
                 event.answer,
-                None,
+                refused(route, event.answer),
                 None,
                 event.model_calls,
                 event.input_tokens,
@@ -320,7 +346,11 @@ def mean(values: list[float]) -> float:
 
 
 def run_metrics(
-    items: list[Item], answers: list[Answer], scores: list[Score], memory: Mapping[str, float]
+    items: list[Item],
+    answers: list[Answer],
+    scores: list[Score],
+    memory: Mapping[str, float],
+    route: str,
 ) -> dict[str, float]:
     found: dict[str, float] = {
         "questions": len(items),
@@ -332,14 +362,42 @@ def run_metrics(
         values = [score.scores[key] for score in scores if key in score.scores]
         if values:
             found[key] = mean(values)
-    # Refusal scores only when the route reports its refusals
-    refused = [answer.refused for answer in answers]
-    if all(flag is not None for flag in refused):
-        unanswerable = [not item.answerable for item in items]
-        refusal = m.refusal_scores([bool(flag) for flag in refused], unanswerable)
-        for key, value in asdict(refusal).items():
-            if value is not None:
-                found[f"refusal_{key}"] = value
+    # Refusal scores only for a route that reports its refusals. A failed answer has no
+    # refusal flag, so the scores count finished answers only
+    if route in REFUSAL_TEXTS:
+        finished_flags = [
+            (answer.refused, not item.answerable)
+            for item, answer in zip(items, answers, strict=True)
+            if answer.error is None
+        ]
+        if any(flag is None for flag, _ in finished_flags):
+            raise RunError(f"a finished answer of the route {route} has no refusal flag")
+        # What the refusal scores counted: the questions without an answer that finished and
+        # those that failed and are left out. Always shown, even when every answer failed
+        found["refusal_unanswerable_completed"] = sum(
+            unanswerable for _, unanswerable in finished_flags
+        )
+        found["refusal_unanswerable_failed"] = sum(
+            not item.answerable and answer.error is not None
+            for item, answer in zip(items, answers, strict=True)
+        )
+        # A QASPER question can have an answer and also "Unanswerable" among its
+        # references. A refusal there scores right as in the official scorer but counts as
+        # a wrong refusal in refusal precision. Counted, so both can be read together
+        found["refusal_scored_right_on_answerable"] = sum(
+            bool(answer.refused) and item.answerable and score.scores.get("correct") == 1.0
+            for item, answer, score in zip(items, answers, scores, strict=True)
+        )
+        # A score with nothing to count is left out, for example recall when no question
+        # without an answer finished
+        if finished_flags:
+            refusal = m.refusal_scores(
+                [bool(flag) for flag, _ in finished_flags],
+                [unanswerable for _, unanswerable in finished_flags],
+            )
+            for key, value in asdict(refusal).items():
+                if value is not None:
+                    found[f"refusal_{key}"] = value
     for label, count in Counter(score.label for score in scores if score.label).items():
         found[f"label.{label.replace(' ', '_').replace('-', '_')}"] = count
     # Cost and time per answer count only finished answers. A failed one has no totals
@@ -369,7 +427,7 @@ def score_run(folder: Path, sets_dir: Path, manifest: Path) -> tuple[list[Score]
         raise RunError(f"{folder.name} has {len(answers)} answers for {len(items)} questions")
     ordered = [answers[item.id] for item in items]
     scores = [score_answer(item, answer) for item, answer in zip(items, ordered, strict=True)]
-    return scores, run_metrics(items, ordered, scores, setup.get("memory", {}))
+    return scores, run_metrics(items, ordered, scores, setup.get("memory", {}), setup["route"])
 
 
 def save_scores(folder: Path, scores: list[Score], metrics: dict[str, float]) -> None:
@@ -401,8 +459,8 @@ def run(
         if len(routes) != 1:
             raise RunError(f"{dataset} has questions for several routes: choose one with --route")
         route = routes.pop()
-    if route not in service.ROUTES:
-        raise RunError(f"route {route} does not exist yet. Routes: {', '.join(service.ROUTES)}")
+    if route not in ROUTES:
+        raise RunError(f"route {route} does not exist yet. Routes: {', '.join(ROUTES)}")
     if publish and dataset in eval_sets.LOCAL_SETS:
         raise RunError(f"{dataset} stays on this computer, so its runs are never published")
     if publish and limit:

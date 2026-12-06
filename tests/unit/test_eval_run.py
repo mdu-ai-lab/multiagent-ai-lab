@@ -7,8 +7,8 @@ from dataclasses import asdict
 import mlflow
 import pytest
 
-from mrag import eval_run, prompts, tracing
-from mrag.config import Settings
+from mrag import eval_run, prompts, service, tracing
+from mrag.config import PROJECT_ROOT, Settings
 from mrag.eval_data import sha256_of
 from mrag.eval_run import Answer, RunError, Score
 from mrag.eval_sets import Item, Source, line
@@ -88,12 +88,12 @@ def lab(tmp_path, monkeypatch):
     tracing.setup(Settings(profile="ci"))
 
 
-def start(lab, name="first", limit=None, publish=False, dataset="mkqa"):
+def start(lab, name="first", limit=None, publish=False, dataset="mkqa", route=None):
     folder, manifest, _ = lab
     return eval_run.run(
         dataset,
         "dev",
-        None,
+        route,
         limit,
         name,
         publish,
@@ -123,6 +123,123 @@ def test_the_route_gets_only_the_question_never_the_answers(lab):
     ]
 
 
+def test_the_baseline_route_gets_its_prompt_and_reports_its_refusals(lab, monkeypatch):
+    client = FakeClient({"Fråga 2?": "Sthlm", "Fråga 3?": "NO ANSWER"})
+    monkeypatch.setattr(loop, "get_client", lambda: client)
+    folder = start(lab, route="no_documents")
+    system = (PROJECT_ROOT / "configs" / "prompts" / "no_documents_system.txt").read_text()
+    assert [call[0] for call in client.calls] == [{"role": "system", "content": system}] * 4
+    assert [call[1:] for call in client.calls] == [
+        [{"role": "user", "content": f"Fråga {number}?"}] for number in (1, 2, 3, 4)
+    ]
+    assert [row["refused"] for row in saved(folder, "answers.jsonl")] == [False, False, True, False]
+    scores = saved(folder, "scores.jsonl")
+    assert [row["scores"]["correct"] for row in scores] == [0.0, 1.0, 1.0, 0.0]
+    assert [row["label"] for row in scores] == [
+        "wrong answer without search",
+        None,
+        None,
+        "wrong answer without search",
+    ]
+    metrics = json.loads((folder / "metrics.json").read_text())
+    assert (metrics["refusal_precision"], metrics["refusal_recall"]) == (1.0, 1.0)
+    assert json.loads((folder / "run.json").read_text())["route"] == "no_documents"
+
+
+def test_the_chat_page_cannot_reach_the_baseline_route():
+    assert "no_documents" not in service.ROUTES
+    assert eval_run.ROUTES == service.ROUTES | {"no_documents": eval_run.no_documents_route}
+
+
+@pytest.mark.parametrize(
+    ("text", "flag"),
+    [
+        ("NO ANSWER", True),
+        ("No answer.", True),
+        ("  no answer \n", True),
+        ("No answer is known", False),
+        ("NO ANSWER. Paris", False),
+        ("Jag vet inte", False),
+        ("", False),
+    ],
+)
+def test_only_the_exact_refusal_text_is_a_refusal(text, flag):
+    assert eval_run.refused("no_documents", text) is flag
+    # A route without a refusal text reports nothing
+    assert eval_run.refused("chat", text) is None
+
+
+def test_a_failed_answer_is_left_out_of_the_refusal_scores():
+    items = [item(1, ["Paris"]), item(2, [""], False), item(3, [""], False)]
+    answers = [
+        Answer(items[0].id, "Paris", False, None, 1, 10, 2, 100),
+        Answer(items[1].id, "NO ANSWER", True, None, 1, 10, 2, 100),
+        Answer(items[2].id, "", None, "time_limit", 0, 0, 0, 0),
+    ]
+    scores = [eval_run.score_answer(i, a) for i, a in zip(items, answers, strict=True)]
+    metrics = eval_run.run_metrics(items, answers, scores, {}, "no_documents")
+    assert (metrics["refusal_precision"], metrics["refusal_recall"]) == (1.0, 1.0)
+    # The recall counted one finished question without an answer. The failed one is shown
+    assert (metrics["refusal_unanswerable_completed"], metrics["refusal_unanswerable_failed"]) == (
+        1,
+        1,
+    )
+    assert metrics["failed_answers"] == 1
+
+
+def test_the_refusal_counts_are_shown_when_no_question_without_an_answer_finished():
+    items = [item(1, ["Paris"]), item(2, [""], False)]
+    timed_out = Answer(items[1].id, "", None, "time_limit", 0, 0, 0, 0)
+    cases = [
+        # The only question without an answer timed out and the other one was answered: no
+        # refusal and nothing for recall, so no refusal score
+        ([Answer(items[0].id, "Paris", False, None, 1, 10, 2, 100), timed_out], 1, {}),
+        # The other one was refused: precision is 0, recall still has nothing to count
+        (
+            [Answer(items[0].id, "NO ANSWER", True, None, 1, 10, 2, 100), timed_out],
+            1,
+            {"refusal_precision": 0.0},
+        ),
+        # Every answer failed: no refusal score at all
+        ([Answer(items[0].id, "", None, "time_limit", 0, 0, 0, 0), timed_out], 2, {}),
+    ]
+    for answers, failed, refusal in cases:
+        scores = [eval_run.score_answer(i, a) for i, a in zip(items, answers, strict=True)]
+        metrics = eval_run.run_metrics(items, answers, scores, {}, "no_documents")
+        assert metrics["failed_answers"] == failed
+        assert metrics["refusal_unanswerable_completed"] == 0
+        assert metrics["refusal_unanswerable_failed"] == 1
+        keys = {"refusal_precision", "refusal_recall", "refusal_f1"}
+        assert {key: value for key, value in metrics.items() if key in keys} == refusal
+
+
+def test_a_finished_answer_of_the_baseline_route_needs_a_refusal_flag():
+    items = [item(1, ["Paris"])]
+    answers = [Answer(items[0].id, "Paris", None, None, 1, 10, 2, 100)]
+    scores = [eval_run.score_answer(i, a) for i, a in zip(items, answers, strict=True)]
+    with pytest.raises(eval_run.RunError, match="no refusal flag"):
+        eval_run.run_metrics(items, answers, scores, {}, "no_documents")
+
+
+def test_a_refusal_that_matches_a_qasper_reference_is_counted_both_ways():
+    # An answerable QASPER question whose references also hold "Unanswerable"
+    mixed = item(1, ["yes", "Unanswerable"], dataset="qasper", task="qa")
+    other = item(2, ["Unanswerable"], False, dataset="qasper", task="qa")
+    # A plain wrong refusal: an answerable question without "Unanswerable" in its references
+    plain = item(3, ["yes"], dataset="qasper", task="qa")
+    entries = [mixed, other, plain]
+    answers = [Answer(i.id, "NO ANSWER", True, None, 1, 10, 2, 100) for i in entries]
+    scores = [eval_run.score_answer(i, a) for i, a in zip(entries, answers, strict=True)]
+    # Right as in the official scorer, so it gets no label. The plain one is a wrong refusal
+    assert (scores[0].scores["correct"], scores[0].label) == (1.0, None)
+    assert (scores[2].scores["correct"], scores[2].label) == (0.0, "wrong refusal")
+    metrics = eval_run.run_metrics(entries, answers, scores, {}, "no_documents")
+    # Refusal precision counts both answerable ones as wrong refusals: 1 of 3 refusals was on
+    # a question without an answer
+    assert (metrics["refusal_precision"], metrics["refusal_recall"]) == (1 / 3, 1.0)
+    assert metrics["refusal_scored_right_on_answerable"] == 1
+
+
 def test_every_answer_and_score_is_saved_and_logged_to_mlflow(lab):
     folder = start(lab)
     scores = saved(folder, "scores.jsonl")
@@ -140,7 +257,7 @@ def test_every_answer_and_score_is_saved_and_logged_to_mlflow(lab):
     assert (metrics["exact_match"], metrics["not_judged"]) == (0.25, 0)
     assert (metrics["input_tokens_per_answer"], metrics["model_calls_per_answer"]) == (20, 1)
     assert metrics["wired_memory_peak_gb"] == 5.0
-    assert "label.made_up_claim" not in metrics
+    assert "label.answer_instead_of_refusal" not in metrics
     assert not any(key.startswith("refusal_") for key in metrics)
     [found] = mlflow.search_runs(search_all_experiments=True, output_format="list")
     assert json.loads((folder / "run.json").read_text())["mlflow_run_id"] == found.info.run_id
@@ -371,7 +488,20 @@ RIGHT, WRONG = {"exact_match": 1.0, "f1": 1.0, "correct": 1.0}, {"exact_match": 
         (item(1, [""], False), answer(""), RIGHT, None),
         # Any text there scores 0 as in mkqa_eval.py. Without a refusal signal it gets no label
         (item(1, [""], False), answer("Jag vet inte"), WRONG | {"correct": 0.0}, None),
-        (item(1, [""], False), answer("Paris", False), WRONG | {"correct": 0.0}, "made-up claim"),
+        (
+            item(1, [""], False),
+            answer("Paris", False),
+            WRONG | {"correct": 0.0},
+            "answer instead of refusal",
+        ),
+        # A route that reports refusals: a hedge in other words is not the refusal text, so it
+        # is an answer instead of a refusal, never a made-up claim
+        (
+            item(1, [""], False),
+            answer("Jag vet inte", False),
+            WRONG | {"correct": 0.0},
+            "answer instead of refusal",
+        ),
         (item(1, [""], False), answer("x", True), RIGHT, None),
         (item(1, ["Paris"]), answer("x", True), WRONG | {"correct": 0.0}, "wrong refusal"),
         (
@@ -391,7 +521,7 @@ RIGHT, WRONG = {"exact_match": 1.0, "f1": 1.0, "correct": 1.0}, {"exact_match": 
             item(1, ["10 June"], False, dataset="musique"),
             answer("10 June", False),
             {"correct": 0.0},
-            "made-up claim",
+            "answer instead of refusal",
         ),
         (item(1, ["10 June"], False, dataset="musique"), answer("", True), {"correct": 1.0}, None),
         # ScandiQA: no reference for an unanswerable question
@@ -438,12 +568,12 @@ def test_refusal_scores_need_a_route_that_reports_refusals():
     items = [item(1, ["Paris"]), item(2, ["10 June"], False, dataset="musique")]
     answers = [Answer(i.id, "Paris", None, None, 1, 10, 2, 100) for i in items]
     scores = [eval_run.score_answer(i, a) for i, a in zip(items, answers, strict=True)]
-    metrics = eval_run.run_metrics(items, answers, scores, {})
+    metrics = eval_run.run_metrics(items, answers, scores, {}, "chat")
     assert (metrics["correct"], metrics["not_judged"]) == (1.0, 1)
     assert not any(key.startswith("refusal_") for key in metrics)
     reported = [Answer(i.id, "Paris", False, None, 1, 10, 2, 100) for i in items]
     scores = [eval_run.score_answer(i, a) for i, a in zip(items, reported, strict=True)]
-    metrics = eval_run.run_metrics(items, reported, scores, {})
+    metrics = eval_run.run_metrics(items, reported, scores, {}, "no_documents")
     assert (metrics["refusal_recall"], metrics["not_judged"]) == (0.0, 0)
 
 
@@ -454,10 +584,14 @@ def test_the_metrics_count_only_finished_answers_for_cost_and_time():
     ]
     answers[0] = Answer(items[0].id, "", False, "time_limit", 0, 0, 0, 0)
     scores = [eval_run.score_answer(i, a) for i, a in zip(items, answers, strict=True)]
-    metrics = eval_run.run_metrics(items, answers, scores, {})
+    metrics = eval_run.run_metrics(items, answers, scores, {}, "no_documents")
     assert metrics["failed_answers"] == 1 and metrics["correct"] == 19 / 20
     # Answers 2 to 20 took 2 to 20 seconds: mean 11. The nearest-rank 95th percentile of 19
     # values is the 19th (0.95 * 19 = 18.05, rounded up), so 20
     assert metrics["seconds_per_answer"] == 11.0 and metrics["seconds_p95"] == 20.0
-    # No unanswerable question and no refusal: no refusal score is defined
-    assert not any(key.startswith("refusal_") for key in metrics)
+    # No unanswerable question and no refusal: no refusal score is defined. Only the counts
+    assert not {"refusal_precision", "refusal_recall", "refusal_f1"} & metrics.keys()
+    assert (metrics["refusal_unanswerable_completed"], metrics["refusal_unanswerable_failed"]) == (
+        0,
+        0,
+    )

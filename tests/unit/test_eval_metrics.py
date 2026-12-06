@@ -170,7 +170,11 @@ def test_paired_bootstrap_is_fixed_and_covers_the_difference():
     ("args", "label"),
     [
         ({"answerable": True, "refused": True, "searched": True}, "wrong refusal"),
-        ({"answerable": False, "refused": False, "searched": False}, "made-up claim"),
+        ({"answerable": False, "refused": False, "searched": False}, "answer instead of refusal"),
+        (
+            {"answerable": False, "refused": False, "searched": True, "unsupported_claims": True},
+            "answer instead of refusal",
+        ),
         (
             {"answerable": True, "refused": False, "searched": True, "unsupported_claims": True},
             "made-up claim",

@@ -134,8 +134,10 @@ def read_results(results_dir: Path) -> list[Series]:
         except json.JSONDecodeError as error:
             raise SiteBuildError(f"{path.name} is not valid JSON: {error}") from error
         params = run.get("params", {})
+        # The split of an evaluation run, so a regression score is never read as a test score
+        split = f"{params['eval.split']} " if "eval.split" in params else ""
         datasets = ", ".join(
-            f"{key.removeprefix('dataset.')} {value}"
+            f"{key.removeprefix('dataset.')} {split}{value}"
             for key, value in sorted(params.items())
             if key.startswith("dataset.")
         )

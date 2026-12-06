@@ -75,6 +75,16 @@ def test_results_are_grouped_and_ordered(tmp_path):
     assert len(gpu.runs) == 1
 
 
+def test_the_split_of_an_evaluation_run_is_shown(tmp_path):
+    write_result(tmp_path, "no_documents", "a1", "2026-12-06T10:00:00+00:00", {"f1": 0.2})
+    path = tmp_path / "no_documents" / "2026-12-06_a1.json"
+    run = json.loads(path.read_text())
+    run["params"]["eval.split"] = "regression"
+    path.write_text(json.dumps(run))
+    [series] = site_build.read_results(tmp_path)
+    assert series.datasets == "qasper regression abc123"
+
+
 def test_trend_points():
     assert site_build.trend_points([0.5]) == ""
     assert site_build.trend_points([0.5, 1.0]) == "0.0,28.0 120.0,0.0"

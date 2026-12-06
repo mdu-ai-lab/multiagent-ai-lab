@@ -573,6 +573,7 @@ ErrorLabel = Literal[
     "wrong search",
     "wrong answer from correct evidence",
     "made-up claim",
+    "answer instead of refusal",
     "wrong refusal",
     "wrong answer without search",
 ]
@@ -586,12 +587,16 @@ def error_label(
     unsupported_claims: bool = False,
 ) -> ErrorLabel:
     # Only for a wrong answer. evidence_found: a source that holds the answer was retrieved.
-    # unsupported_claims: the claim check found a claim that no source supports
+    # unsupported_claims: the claim check found a claim that no source supports.
+    # Any answer other than a refusal to a question without an answer is an answer instead of
+    # a refusal, also "I don't know" in other words. Only an unsupported claim is a made-up one
     if refused:
         if not answerable:
             raise ValueError("a refusal of an unanswerable question is right")
         return "wrong refusal"
-    if not answerable or unsupported_claims:
+    if not answerable:
+        return "answer instead of refusal"
+    if unsupported_claims:
         return "made-up claim"
     if not searched:
         return "wrong answer without search"
