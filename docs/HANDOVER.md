@@ -2,6 +2,60 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 5 to 6 December 2026: evaluation script (step 2.3)
+
+- Metrics (27650b3, d788ff7): eval_metrics.py holds the metrics for answers, search, grounding,
+  extraction, calculations, refusal and speech with a paired bootstrap. filelock 4.3.2 (375d969).
+- Official scorers (e9c280f): where a dataset has an official scorer its rules are followed.
+  Selected answer-score functions of the pinned scorers of 6 datasets gave the same scores as
+  ours on answers made from the dev references with fixed changes, not on model answers. The
+  2WikiMultihopQA and QASPER reference answers equal those of the official scripts. 8 Mac tests,
+  one of them stops the check when a scorer file differs from its pinned SHA-256. Builder
+  version 4: 2WikiMultihopQA references include the other names of each answer and MKQA
+  references follow mkqa_eval.py: MKQA dev questions without an answer went from 344 to 667,
+  test from 1,375 to 2,575.
+- Evaluation runner (285d233): eval_run.py with run, rescore and compare. Three outside reviews
+  found 11 problems (among them a partial run that could be published, "I don't know" labelled
+  as a made-up claim, 984e3 and 984_000 million scored right in TAT-DQA, a run logged twice and
+  the run names "." and ".."). All are fixed and each has a test. 28 deliberate bugs were all
+  caught by the tests. 329,634 scores over all questions of 8 datasets (3 answers and 3 refusal
+  flags each) checked two rules: no label on a question without an answer while refusals are
+  unknown and a refusal of such a question always right. Neither rule was broken.
+- AT-2.3 on the Mac (5 and 6 December 2026, Qwen3.5-9B through llama-swap, MLflow running):
+  | Run | Questions | Seconds per answer | 95% within | Rescore |
+  |---|---|---|---|---|
+  | timing-5 | 5 | 13.0 | 33.1 s | IDENTICAL |
+  | ask-twice-a | 100 | 15.7 | 39.0 s | IDENTICAL |
+  | ask-twice-b | 100 | 16.2 | 39.2 s | IDENTICAL |
+  timing-5 includes loading the model (first answer 33.1 s).
+  compare ask-twice-a ask-twice-b: 0 of 100 answers changed, every score difference 0.0. This is
+  chat repeatability on that sample at temperature 0, one question at a time, on this Mac. Other
+  hardware, several questions at once or a temperature above 0 were not tested. Exact match 0.0
+  and F1 0.041: the chat route answers in full sentences while MKQA references are short. Some
+  answers are also wrong in fact, for example 112 episodes of Gossip Girl where the reference
+  is 121.
+- Memory of the whole Mac, other programs included (GiB): before the runs swap was 2.25.
+  | Run | Wired memory peak | Swap peak |
+  |---|---|---|
+  | timing-5 | 8.47 | 2.25 |
+  | ask-twice-a | 9.00 | 10.07 |
+  | ask-twice-b | 9.08 | 11.13 |
+  A reading after the runs showed 10.21 GiB of swap in use. The Mac stayed stable and no answer
+  failed. Which programs were moved to swap was not checked.
+- Tests: 573 unit tests and the 8 official scorer tests passed on the Mac on phase-2 on
+  5 December. CI was green on 285d233 (unit tests and the 2 CI model tests). The other 19 Mac
+  tests and the 4 transformers tests were not run again in this step.
+- Runs are kept in data/eval-runs/ (not in Git). The 3 MLflow runs are not published.
+
+Open:
+- The set of the group's own documents is built when the documents are available (Q13).
+- No route reports refusals yet, so refusal scores and the labels of questions without an
+  answer wait for a route that does.
+
+### Exact next step
+
+1. Step 2.4 (baselines).
+
 ## Session 24 November to 5 December 2026: fresh set, multi-hop split and version 0.1.1
 
 - Fresh set (2.2.5): 220 questions over 20 documents published March to September 2026 (10 arXiv

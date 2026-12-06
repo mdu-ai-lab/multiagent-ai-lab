@@ -7,6 +7,8 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Added
 
+- uv run python -m mrag.eval_run runs a route on a test set. It gives the route only the question, saves every answer at once so a stopped run continues, scores the saved answers and logs the scores, cost, time and memory to MLflow. A run with --limit or on the fresh set is never published and refusal scores are logged only for a route that reports its refusals. rescore scores the saved answers again and checks that every number is the same. compare gives the difference of two runs on the same questions with a paired bootstrap and the number of changed answers.
+- The evaluation metrics for answers, search, grounding, extraction, calculations, refusal and speech with a paired bootstrap. Where a dataset has an official scorer its rules are followed. A Mac test checks the answer scores against selected functions of the pinned scorers of QASPER, MuSiQue, 2WikiMultihopQA, MKQA, TAT-DQA and LongDocURL on answers made from the dev references.
 - uv run python -m mrag.eval_sets build-fresh builds the fresh test set: questions over recent public documents that stay on this computer. Only rows marked correct are used, every document must match its SHA-256 and only the counts and hash go into the manifest. A rebuild of the public sets keeps this entry.
 - uv run python -m mrag.eval_sets build turns the 15 datasets into dev, test and regression sets in one format, with a manifest of their counts and SHA-256 in configs/eval/testsets.json. A rebuild gives byte-identical files.
 - The official dev splits of LibriSpeech, AMI and the Swedish part of FLEURS join the evaluation list, so their test sets stay whole.
@@ -16,6 +18,8 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
+- The 2WikiMultihopQA references include the other names of each answer and MKQA reads its references the way its official scorer does: a question that needs a long answer now expects no answer, so 667 dev and 2,575 test questions expect no answer (344 and 1,375 before). The builder version is 4.
+- Updates: filelock 4.3.2 in the platform and vLLM server locks.
 - The fresh set is built: 219 questions over 20 recent public documents, checked in two separate reviews against their source pages. One drafted question is left out because a figure gives part of its answer.
 - The question groups of the multi-hop test sets are built with the same grouping function as the other sets. Every test set file is unchanged.
 - Docs: the documentation index and the project overview point to the current state in the plan instead of describing Phase 0. New decisions are recorded only in the plan's decision log. Six empty marker files in folders that hold files are removed.
@@ -34,6 +38,7 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Fixed
 
+- The numeric match ignores source markers and reads exponents. JSON keys with dots stay apart from nested keys. When refusal flags are given and the set has questions without an answer, a model that never refuses gets refusal recall 0 and F1 0.
 - A score limit names its split (dev, regression or test) and only a result on that split counts, so a score on the easier dev set can never keep a test limit green.
 - The fresh set refuses a row marked correct that is not complete. Every question needs its text and an answerable one also needs its answer, page and quote. An unknown question type or a page that is not a number also stops the build.
 - PeerSum leaves out 6 more val papers that are test papers sent again under a new title. A val paper is left out when the shared five-word runs of its abstract and a test abstract reach a tenth of the smaller run count or when it is on a list of copies found by reading.
