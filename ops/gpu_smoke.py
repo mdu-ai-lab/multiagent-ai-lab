@@ -232,6 +232,21 @@ def prepare_llama_cpp(servers: dict[str, Any], work: Path) -> tuple[Path, list[P
     return binary, libraries
 
 
+def find_vllm(name: str, servers: dict[str, Any]) -> tuple[Path, str]:
+    # The vLLM program and its version, which must be the pinned one. The full path, so the
+    # package list is read from the Python next to the program
+    found = shutil.which(name)
+    if found is None:
+        raise GpuSmokeError(f"the vLLM program {name!r} was not found")
+    program = Path(found)
+    version = subprocess.run(
+        [str(program), "--version"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    if version != servers["vllm"]["version"]:
+        raise GpuSmokeError(f"vLLM {version!r} found, {servers['vllm']['version']} pinned")
+    return program, version
+
+
 def server_command(
     name: str, candidate: dict[str, Any], model: Path, program: Path, port: int
 ) -> list[str]:
@@ -429,7 +444,10 @@ def export_bundle(run_id: str, bundles: Path) -> Path:
             key: value for key, value in run.data.tags.items() if not key.startswith("mlflow.")
         },
     }
-    (folder / "bundle.json").write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n")
+    # Written last and moved in place in one go, so a stop never leaves a half bundle.json
+    part = folder / "bundle.json.part"
+    part.write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n")
+    os.replace(part, folder / "bundle.json")
     return folder
 
 
@@ -472,18 +490,7 @@ def main() -> int:
         )
         server_version = servers["llama_cpp"]["release"]
     else:
-        # The full path, so the package list is read from the Python next to the program
-        found = shutil.which(args.vllm)
-        if found is None:
-            raise GpuSmokeError(f"the vLLM program {args.vllm!r} was not found")
-        program = Path(found)
-        server_version = subprocess.run(
-            [str(program), "--version"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        if server_version != servers["vllm"]["version"]:
-            raise GpuSmokeError(
-                f"vLLM {server_version!r} found, {servers['vllm']['version']} pinned"
-            )
+        program, server_version = find_vllm(args.vllm, servers)
     download_s = time.perf_counter() - download_start
 
     log = work / f"server_{args.candidate}.log"

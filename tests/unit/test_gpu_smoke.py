@@ -213,6 +213,20 @@ def test_server_commands_follow_the_pinned_settings():
     assert "--quantization" not in command
 
 
+def test_only_the_pinned_vllm_version_is_used(tmp_path):
+    _, servers = gpu_smoke.load_candidate("kaggle-vllm-9b-16bit")
+    pinned = servers["vllm"]["version"]
+    program = tmp_path / "vllm"
+    program.write_text(f"#!{sys.executable}\nprint('0.32.1')\n")
+    program.chmod(0o755)
+    with pytest.raises(gpu_smoke.GpuSmokeError, match="'0.32.1' found"):
+        gpu_smoke.find_vllm(str(program), servers)
+    program.write_text(f"#!{sys.executable}\nprint({pinned!r})\n")
+    assert gpu_smoke.find_vllm(str(program), servers) == (program, pinned)
+    with pytest.raises(gpu_smoke.GpuSmokeError, match="was not found"):
+        gpu_smoke.find_vllm(str(tmp_path / "missing"), servers)
+
+
 def test_unknown_candidate_is_reported():
     with pytest.raises(gpu_smoke.GpuSmokeError, match="unknown candidate"):
         gpu_smoke.load_candidate("nope")
@@ -377,3 +391,25 @@ def test_gpu_profile_records_runs_in_a_database_file(tmp_path, monkeypatch):
     assert data["params"]["profile"] == "gpu"
     assert data["metrics"] == {"correct": 5.0}
     assert data["tags"]["mrag.pipeline_version"].startswith("p-")
+
+
+def test_a_stop_while_bundle_json_is_written_leaves_no_bundle_json(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    settings = Settings(profile="gpu", mlflow_tracking_uri=f"sqlite:///{tmp_path}/mlflow.db")
+    try:
+        tracing.setup(settings)
+        with tracing.run(gpu_smoke.ROUTE, run_name="candidate") as run_id:
+            tracing.log_results({"correct": 5.0})
+
+        def stop(*args, **kwargs):
+            raise KeyboardInterrupt("session stopped")
+
+        with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+            patch.setattr(gpu_smoke.os, "replace", stop)
+            gpu_smoke.export_bundle(run_id, tmp_path / "bundles")
+    finally:
+        tracing.setup(Settings(profile="ci"))
+    # The importer and the evaluation job look for bundle.json only
+    [folder] = (tmp_path / "bundles").iterdir()
+    assert not (folder / "bundle.json").exists()
+    assert (folder / "bundle.json.part").is_file()

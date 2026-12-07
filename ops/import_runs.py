@@ -7,11 +7,13 @@
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import mlflow
 from mlflow.entities import Metric, Param
+from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 from mrag import tracing
@@ -21,6 +23,11 @@ INBOX = PROJECT_ROOT / "data" / "inbox"
 BUNDLE_FORMAT = "mrag-run-bundle/1"
 # The run ID on Kaggle or Colab. It makes a second import of the same bundle a no-op
 SOURCE_TAG = "mrag.source_run_id"
+# The key of one evaluation in mrag.eval_run. Its saved answers can be logged again in a later
+# session with a new run ID, so a bundle with a key that is already in MLflow and the same
+# answers and scores is a no-op too
+KEY_PARAM = "eval.key"
+RESULT_FILES = ("answers.jsonl", "scores.jsonl")
 REQUIRED = {"format", "source_run_id", "experiment", "run_name", "status", "start_time", "end_time"}
 
 
@@ -36,7 +43,21 @@ def read_bundle(path: Path) -> dict[str, Any]:
     return bundle
 
 
-def already_imported(client: MlflowClient, bundle: dict[str, Any]) -> bool:
+def same_results(client: MlflowClient, run_id: str, folder: Path) -> bool:
+    # True when the run in MLflow has exactly the answers and scores of the bundle
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in RESULT_FILES:
+            mine = folder / "files" / name
+            try:
+                theirs = Path(client.download_artifacts(run_id, name, tmp))
+            except (MlflowException, OSError):
+                return False
+            if not mine.is_file() or mine.read_bytes() != theirs.read_bytes():
+                return False
+    return True
+
+
+def already_imported(client: MlflowClient, bundle: dict[str, Any], folder: Path) -> bool:
     # An import ends the run as its very last call, so a run still RUNNING is left over from an
     # import that was cut off. It is deleted and the bundle is imported again
     experiment = client.get_experiment_by_name(bundle["experiment"])
@@ -49,14 +70,51 @@ def already_imported(client: MlflowClient, bundle: dict[str, Any]) -> bool:
             client.delete_run(run.info.run_id)
         else:
             done = True
+    key = bundle.get("params", {}).get(KEY_PARAM)
+    if key and not done:
+        # Two sessions that continued the same stopped run share its key but not its answers
+        query = f"params.`{KEY_PARAM}` = '{key}'"
+        for run in client.search_runs([experiment.experiment_id], filter_string=query):
+            if run.info.status == "RUNNING":
+                continue
+            if not same_results(client, run.info.run_id, folder):
+                raise BundleError(
+                    f"{folder / 'bundle.json'} has the evaluation key of run {run.info.run_id} "
+                    "but other answers or scores. Only one of the two may be imported"
+                )
+            done = True
     return done
+
+
+def check_one_evaluation(client: MlflowClient, bundle: dict[str, Any], path: Path) -> None:
+    # Two sessions that both continued from the same earlier output make two evaluations of the
+    # same name, code and profile with different answers. Only one of them may be imported
+    params, tags = bundle.get("params", {}), bundle.get("tags", {})
+    needed = [params.get(KEY_PARAM), params.get("eval.name"), params.get("profile")]
+    if not all(needed) or "mrag.pipeline_version" not in tags:
+        return
+    experiment = client.get_experiment_by_name(bundle["experiment"])
+    if experiment is None:
+        return
+    query = (
+        f"params.`eval.name` = '{params['eval.name']}' and params.profile = '{params['profile']}'"
+        f" and tags.`mrag.pipeline_version` = '{tags['mrag.pipeline_version']}'"
+        " and attributes.status = 'FINISHED'"
+    )
+    for run in client.search_runs([experiment.experiment_id], filter_string=query):
+        if run.data.params.get(KEY_PARAM) != params[KEY_PARAM]:
+            raise BundleError(
+                f"{path} is a second evaluation {params['eval.name']} of the same code and "
+                f"profile as run {run.info.run_id}. Only one of the two may be imported"
+            )
 
 
 def import_bundle(client: MlflowClient, folder: Path) -> str | None:
     # Returns the new run ID. None means the bundle was imported before
     bundle = read_bundle(folder / "bundle.json")
-    if already_imported(client, bundle):
+    if already_imported(client, bundle, folder):
         return None
+    check_one_evaluation(client, bundle, folder / "bundle.json")
     experiment = client.get_experiment_by_name(bundle["experiment"])
     experiment_id = (
         experiment.experiment_id if experiment else client.create_experiment(bundle["experiment"])

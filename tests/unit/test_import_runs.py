@@ -42,8 +42,10 @@ def bundle(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def mac(tmp_path):
-    # The Mac's MLflow, a second database
+def mac(tmp_path, monkeypatch):
+    # The Mac's MLflow, a second database. MLflow keeps run files in mlruns of the working
+    # folder, so it works in the test's own folder
+    monkeypatch.chdir(tmp_path)
     mlflow.set_tracking_uri(f"sqlite:///{tmp_path}/mac.db")
     return MlflowClient()
 
@@ -102,3 +104,58 @@ def test_a_file_that_is_not_a_bundle_is_refused(tmp_path, mac):
 
 def test_both_tools_use_the_same_bundle_format():
     assert gpu_smoke.BUNDLE_FORMAT == import_runs.BUNDLE_FORMAT
+
+
+def evaluation(tmp_path, key, number, pipeline=None, answer="Paris"):
+    # An evaluation run on "Kaggle" with its key and result files, exported as a bundle
+    files = tmp_path / f"run{number}"
+    files.mkdir()
+    (files / "answers.jsonl").write_text(f'{{"answer": "{answer}"}}\n')
+    (files / "scores.jsonl").write_text(f'{{"correct": {answer == "Paris"}}}\n'.lower())
+    tracing.setup(Settings(profile="gpu", mlflow_tracking_uri=f"sqlite:///{tmp_path}/gpu.db"))
+    try:
+        with tracing.run("no_documents", run_name="baseline-mkqa-test") as run_id:
+            mlflow.log_params({"eval.key": key, "eval.name": "baseline-mkqa-test"})
+            result_files = [files / "answers.jsonl", files / "scores.jsonl"]
+            tracing.log_results({"correct": float(answer == "Paris")}, result_files)
+            if pipeline:
+                mlflow.set_tag("mrag.pipeline_version", pipeline)
+        return gpu_smoke.export_bundle(run_id, tmp_path / "inbox" / str(number))
+    finally:
+        tracing.setup(Settings(profile="ci"))
+
+
+def test_the_same_evaluation_logged_again_is_imported_once(tmp_path, mac, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    # The saved answers were logged again in a later session: a new run ID, the same key
+    evaluation(tmp_path, "key-a", 1)
+    evaluation(tmp_path, "key-a", 2)
+    created, skipped = import_runs.import_all(mac, tmp_path / "inbox")
+    assert (len(created), skipped) == (1, 1)
+    experiment_id = mac.get_experiment_by_name("no_documents").experiment_id
+    assert len(mac.search_runs([experiment_id])) == 1
+
+
+def test_a_second_evaluation_of_the_same_code_is_refused(tmp_path, mac, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    # Two sessions continued from the same earlier output: two keys, one name and code
+    evaluation(tmp_path, "key-a", 1)
+    evaluation(tmp_path, "key-b", 2)
+    with pytest.raises(import_runs.BundleError, match="second evaluation baseline-mkqa-test"):
+        import_runs.import_all(mac, tmp_path / "inbox")
+    # The same name with other code is a new evaluation
+    evaluation(tmp_path, "key-c", 3, pipeline="p-other")
+    (tmp_path / "inbox" / "2").rename(tmp_path / "set-aside")
+    created, skipped = import_runs.import_all(mac, tmp_path / "inbox")
+    assert (len(created), skipped) == (1, 1)
+
+
+def test_the_same_key_with_other_answers_is_refused(tmp_path, mac, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    # Two sessions continued the same stopped run: one key, other answers
+    evaluation(tmp_path, "key-a", 1)
+    evaluation(tmp_path, "key-a", 2, answer="Lyon")
+    with pytest.raises(import_runs.BundleError, match="key of run .* but other answers"):
+        import_runs.import_all(mac, tmp_path / "inbox")
+    experiment_id = mac.get_experiment_by_name("no_documents").experiment_id
+    assert len(mac.search_runs([experiment_id])) == 1

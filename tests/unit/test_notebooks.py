@@ -1,8 +1,10 @@
-# Checks the GPU notebooks for Kaggle and Colab: valid notebook files without saved outputs,
-# every cell labelled with its number and type, the candidates of the right platform and
-# the same uv version as CI.
+# Checks the GPU notebooks: the smoke test for Kaggle and Colab and the evaluation for Kaggle.
+# Valid notebook files without saved outputs, every cell labelled with its number and type,
+# the candidates of the right platform, the sets of ops/gpu_eval.py and the same uv version
+# as CI.
 
 import ast
+import importlib.util
 import json
 import re
 import subprocess
@@ -14,13 +16,16 @@ import yaml
 from mrag.config import PROJECT_ROOT
 
 PLATFORMS = ["kaggle", "colab"]
+NOTEBOOKS = [f"{platform}_gpu" for platform in PLATFORMS] + ["kaggle_eval"]
 LABEL = re.compile(r"(?:### |# )Cell (\d+) \((Markdown|Code)\): \S")
 CANDIDATES = yaml.safe_load((PROJECT_ROOT / "configs" / "gpu_candidates.yaml").read_text())
 CI = (PROJECT_ROOT / ".github" / "workflows" / "ci.yml").read_text()
 
 
-def load(platform):
-    return json.loads((PROJECT_ROOT / "notebooks" / f"{platform}_gpu.ipynb").read_text())
+def load(name):
+    if name in PLATFORMS:
+        name = f"{name}_gpu"
+    return json.loads((PROJECT_ROOT / "notebooks" / f"{name}.ipynb").read_text())
 
 
 def settings(notebook):
@@ -52,12 +57,12 @@ def helper(notebook, name):
     return namespace[name]
 
 
-@pytest.mark.parametrize("platform", PLATFORMS)
-def test_run_shows_the_program_output_and_stops_on_a_failure(platform, capsys):
+@pytest.mark.parametrize("notebook", NOTEBOOKS)
+def test_run_shows_the_program_output_and_stops_on_a_failure(notebook, capsys):
     # A program writes straight to the output, which Colab did not show. run() must read it
     # and print it, so it is captured here like any other print of the notebook. Each text
     # is joined by the program, so the command that run() shows does not contain it
-    run = helper(load(platform), "run")
+    run = helper(load(notebook), "run")
     run([sys.executable, "-c", "import os; os.write(1, b'written ' + b'by the program\\n')"])
     assert "written by the program" in capsys.readouterr().out
     with pytest.raises(subprocess.CalledProcessError):
@@ -65,9 +70,9 @@ def test_run_shows_the_program_output_and_stops_on_a_failure(platform, capsys):
     assert "the reason it failed" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("platform", PLATFORMS)
-def test_every_cell_is_labelled_and_no_output_is_saved(platform):
-    notebook = load(platform)
+@pytest.mark.parametrize("name", NOTEBOOKS)
+def test_every_cell_is_labelled_and_no_output_is_saved(name):
+    notebook = load(name)
     assert notebook["nbformat"] == 4
     assert notebook["cells"]
     for number, cell in enumerate(notebook["cells"], start=1):
@@ -95,6 +100,34 @@ def test_settings_match_the_candidates_and_ci(platform):
     assert values["CANDIDATE"] in names
     assert set(re.findall(r'version: "(\d+\.\d+\.\d+)"', CI)) == {values["UV_VERSION"]}
     assert values["REPO_URL"] == "https://github.com/mdu-ai-lab/multiagent-ai-lab.git"
+
+
+def test_evaluation_settings_match_the_job_and_ci():
+    # ops/ is a tools folder, not a package, so the script is loaded from its file path
+    sys.path.insert(0, str(PROJECT_ROOT / "ops"))
+    path = PROJECT_ROOT / "ops" / "gpu_eval.py"
+    spec = importlib.util.spec_from_file_location("gpu_eval", path)
+    gpu_eval = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gpu_eval)
+    notebook = load("kaggle_eval")
+    values = settings(notebook)
+    assert values["COMMIT"] == ""
+    assert values["ALL_SETS"] == list(gpu_eval.SETS)
+    assert values["SETS"] and set(values["SETS"]) <= set(gpu_eval.SETS)
+    # A first session runs the unpublished pilot unless the person running it changes this
+    assert values["LIMIT"] == 50
+    assert values["RESTORE"] is None
+    assert set(re.findall(r'version: "(\d+\.\d+\.\d+)"', CI)) == {values["UV_VERSION"]}
+    assert values["REPO_URL"] == "https://github.com/mdu-ai-lab/multiagent-ai-lab.git"
+    # The same helpers as the smoke test notebook, so a fix there is not missed here
+    for name in ("run", "output"):
+        sources = [
+            ast.unparse(node)
+            for book in (notebook, load("kaggle"))
+            for node in ast.parse("".join(book["cells"][1]["source"])).body
+            if isinstance(node, ast.FunctionDef) and node.name == name
+        ]
+        assert len(sources) == 2 and sources[0] == sources[1]
 
 
 def test_both_notebooks_share_the_same_steps():

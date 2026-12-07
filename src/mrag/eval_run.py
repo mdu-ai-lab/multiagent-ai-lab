@@ -468,7 +468,7 @@ def run(
         raise RunError("a run with --limit covers only part of the set, so it is never published")
     settings = get_settings()
     if not tracing.setup(settings) or not tracing.server_reachable():
-        raise RunError("a run needs the mac profile and the MLflow server (make mlflow)")
+        raise RunError("a run needs the mac or gpu profile and its MLflow (make mlflow on the Mac)")
     started = datetime.now(UTC)
     name = check_name(name or f"{dataset}-{split}-{route}-{started:%Y%m%d-%H%M%S}")
     folder = runs_dir / name
