@@ -7,6 +7,9 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Added
 
+- Baselines without documents: the scores of the main model on the regression sets of MKQA, 2WikiMultihopQA, MuSiQue, QASPER, ScandiQA, LongDocURL and TAT-DQA on the Mac and on the test sets of MuSiQue, QASPER, LongDocURL, TAT-DQA and 2WikiMultihopQA in the gpu profile on Kaggle, shown on the dashboard with their profile and split.
+- ops/gpu_eval.py with notebooks/kaggle_eval.ipynb runs the evaluation runner in the gpu profile on Kaggle. It starts the vLLM server once, asks each set's questions through eval_run and writes one result bundle per run. It finds each set file by its SHA-256, checks every saved run against its set file and code before the server starts, continues a stopped job in the same session or in a new one from the saved output of the earlier session and names the machines that answered. A pilot asks only regression questions and is never published.
+- The route no_documents of the evaluation runner: the main model answers from its own knowledge with a short-answer prompt and replies NO ANSWER when it does not know. Only that exact text counts as a refusal, so the route's refusal scores are logged with the finished and failed questions without an answer.
 - uv run python -m mrag.eval_run runs a route on a test set. It gives the route only the question, saves every answer at once so a stopped run continues, scores the saved answers and logs the scores, cost, time and memory to MLflow. A run with --limit or on the fresh set is never published and refusal scores are logged only for a route that reports its refusals. rescore scores the saved answers again and checks that every number is the same. compare gives the difference of two runs on the same questions with a paired bootstrap and the number of changed answers.
 - The evaluation metrics for answers, search, grounding, extraction, calculations, refusal and speech with a paired bootstrap. Where a dataset has an official scorer its rules are followed. A Mac test checks the answer scores against selected functions of the pinned scorers of QASPER, MuSiQue, 2WikiMultihopQA, MKQA, TAT-DQA and LongDocURL on answers made from the dev references.
 - uv run python -m mrag.eval_sets build-fresh builds the fresh test set: questions over recent public documents that stay on this computer. Only rows marked correct are used, every document must match its SHA-256 and only the counts and hash go into the manifest. A rebuild of the public sets keeps this entry.
@@ -18,6 +21,11 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ### Changed
 
+- Plan: the baselines without documents run on the sets with a short text answer: the regression sets and the fresh set on the Mac and the test sets of 2WikiMultihopQA, MuSiQue, QASPER, LongDocURL and TAT-DQA in the gpu profile. The MKQA and ScandiQA test sets stay on the Mac. Belebele, SweFAQ, CORD, the speech sets, GovReport and PeerSum are left out.
+- An answer to a question without an answer gets the label answer instead of refusal. Made-up claim is kept for a claim that no source supports.
+- The dashboard shows the split of an evaluation run, so a regression score is never read as a test score.
+- The result import skips a bundle of an evaluation it already has with the same answers and refuses a bundle of the same evaluation with other answers or a second evaluation with the same name and code. The GPU smoke test uses only the pinned vLLM version and writes bundle.json in one move.
+- Docs: the MKQA data card says that its test sets are rebuilt on the Mac and never published, as for ScandiQA. The test status lists the current 649 tests.
 - The 2WikiMultihopQA references include the other names of each answer and MKQA reads its references the way its official scorer does: a question that needs a long answer now expects no answer, so 667 dev and 2,575 test questions expect no answer (344 and 1,375 before). The builder version is 4.
 - Updates: filelock 4.3.2 in the platform and vLLM server locks.
 - The fresh set is built: 219 questions over 20 recent public documents, checked in two separate reviews against their source pages. One drafted question is left out because a figure gives part of its answer.

@@ -182,7 +182,7 @@
 | Item | Detail |
 |---|---|
 | Source | GitHub apple/ml-mkqa at commit f964fe1bac4d, dataset/mkqa.jsonl.gz |
-| Licence | CC BY-SA 3.0 (README of the authors' GitHub repo). The Hugging Face card says CC BY 3.0. The authors' text is followed |
+| Licence | CC BY-SA 3.0 (README of the authors' GitHub repo). The Hugging Face card says CC BY 3.0. The authors' text is followed. Share-alike applies to changed copies that are shared. The test sets are rebuilt on the Mac and never published |
 | Files | mkqa.jsonl.gz (11.9 MB), one file with all 26 languages |
 | Content | 10,000 questions, each with its Swedish wording and Swedish answers. 1,427 have the answer type unanswerable. The other types: entity (4,218), long answer (1,815), date (1,174), number (485), number with unit (394), short phrase (349) and yes or no (138) |
 | Use | Questions without documents and refusal in Swedish (steps 2.4, 6.4) and later web search (Phase 8) |

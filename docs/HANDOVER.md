@@ -2,6 +2,85 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 6 to 8 December 2026: baselines (step 2.4)
+
+- Route without documents (83d6842): the route no_documents in eval_run.py with the prompt
+  configs/prompts/no_documents_system.txt and the refusal text NO ANSWER (D52). The label
+  answer instead of refusal replaces made-up claim for an answer to a question without an
+  answer. The dashboard shows the split of a run. An outside review found 5 problems in the
+  draft: MKQA keeps yes and no in English (7 of 400 regression and 109 of 8,032 test
+  questions), TAT-DQA needs the scale of a number (95 of 216 and 827 of 1,663), Jag vet inte
+  was labelled made-up claim, a QASPER refusal could score right and count as a wrong refusal
+  (28 of 400 and 164 of 1,451) and refusal recall was shown without its count. All are fixed
+  and each has a test.
+- Timing on the Mac (20 MKQA dev questions, not published): 2.91 s per answer, 95% within
+  14.5 s, wired memory peak 8.48 GiB, swap peak 1.89 GiB. The model broke the prompt 7 times:
+  5 full Swedish sentences, 1 list of 305 tokens and 1 Ja. 10 of the 11 questions without an
+  answer need a long answer, which MKQA counts as no answer. The owner kept the prompt.
+- Mac baselines (6 and 7 December 2026, Qwen3.5-9B through llama-swap, commit 83d6842,
+  43 minutes for 2,604 questions, published in 700b42c except fresh):
+  | Set (regression) | Questions | Correct | F1 or score | Refusal precision / recall | Failed | s per answer (95%) |
+  |---|---|---|---|---|---|---|
+  | MKQA | 400 | 0.195 | 0.226 | 0.679 / 0.267 | 1 | 1.80 (2.53) |
+  | 2WikiMultihopQA | 400 | 0.230 | 0.288 | no question without an answer | 0 | 0.64 (1.01) |
+  | MuSiQue | 382 | 0.120 | 0.115 | 0.50 / 0.188 | 0 | 0.52 (0.87) |
+  | QASPER | 400 | 0.107 | 0.126 | 0.049 / 0.625 | 0 | 0.89 (1.40) |
+  | ScandiQA | 193 | 0.197 | 0.200 | 0.692 / 0.24 | 0 | 0.81 (1.89) |
+  | LongDocURL | 394 | 0.102 | 0.110 | 0.003 / 0.5 | 0 | 0.81 (1.62) |
+  | TAT-DQA | 216 | 0.014 | 0.028 | no question without an answer | 0 | 0.71 (1.04) |
+  | fresh (test, local only) | 219 | 0.114 | 0.088 | 0.173 / 0.667 | 0 | 1.27 (2.11) |
+  The failed MKQA answer hit the time limit. Wired memory peaked at 8.4 to 9.2 GiB and swap at
+  5.97 GiB (during fresh). Every run scored again with identical numbers. MKQA: the model
+  answered 99 of the 136 questions without an answer instead of refusing (54 long answer only,
+  8 long answer and unanswerable, 37 unanswerable only).
+- GPU evaluation job (3627129): ops/gpu_eval.py, notebooks/kaggle_eval.ipynb and changes to
+  ops/import_runs.py and ops/gpu_smoke.py (D52). Outside reviews found 13 problems in the
+  drafts: a stopped job could not continue in a new session, a saved run was reused without a
+  version check, the timeout was described wrongly, the pilot used test questions, a job
+  stopped during the bundle export left a half bundle, the upload files were described as
+  without document text (QASPER holds paper paragraphs), a recovered run could be imported
+  twice or name the wrong GPU, an empty bundle counted as complete, a cut answer stopped the
+  count, a bundle with the same key and other answers was skipped, a cut machine record broke
+  the bundle and a restore could leave a half bundle.json. Four more were found while fixing:
+  a second evaluation of the same code was possible, two copies were not done in one move and
+  a unit test wrote an mlruns folder into the repo. All are fixed and each has a test.
+- Kaggle pilot (7 December 2026, 2 x T4, driver 580.178.04, vLLM 0.33.0, 2WikiMultihopQA
+  regression 50, not published): server ready after 695 s, 0.54 s per answer (95% within
+  0.874 s), correct 0.16, F1 0.221, 6 wrong refusals, 0 failed, 0.55 GPU hours by the job's
+  count (time x 2 GPUs).
+- GPU baselines (7 and 8 December 2026, one Kaggle session, 2 x T4, driver 580.178.04,
+  vLLM 0.33.0, commit 3627129, published in 07c66d8). The 5 test files were uploaded as a
+  private Kaggle dataset:
+  | Set (test) | Questions | Correct | F1 or score | Refusal precision / recall | Failed | s per answer (95%) |
+  |---|---|---|---|---|---|---|
+  | MuSiQue | 3,868 | 0.187 | 0.105 | 0.50 / 0.335 | 0 | 0.40 (0.60) |
+  | QASPER | 1,451 | 0.181 | 0.201 | 0.056 / 0.734 | 0 | 0.45 (1.47) |
+  | LongDocURL | 1,931 | 0.081 | 0.087 | 0.004 / 1.0 | 0 | 0.36 (0.51) |
+  | TAT-DQA | 1,663 | 0.002 | 0.021 | no question without an answer | 0 | 0.44 (0.80) |
+  | 2WikiMultihopQA | 10,061 | 0.282 | 0.326 | no question without an answer | 0 | 0.40 (0.76) |
+  The answers took 2 hours 8 minutes (the sum of the answer times). The last run finished at
+  00:50 on 8 December (Stockholm time). The length of the whole session and its GPU hours were
+  not recorded. A stop and restore on Kaggle was not tested. make pull-inbox imported the
+  5 bundles and skipped the 7 it already had.
+- Tests: 616 unit tests and the 8 official scorer tests passed on the Mac on phase-2 on
+  8 December. CI was green on 07c66d8 (unit tests and the 2 CI model tests). The other 19 Mac
+  tests and the 4 transformers tests were not run again in this step.
+- An untracked mlruns/ folder in the repo was written by the unit test of the import before
+  3627129. It is left in place.
+
+Open:
+- The MKQA and ScandiQA test sets have no baseline: their files stay on the Mac (data cards)
+  and the Mac runs the regression sets.
+- The prompt asks for yes or no in English. One ScandiQA test reference is Ja and one fresh
+  reference is Nej.
+- The dashboard shows each metric of a run as its own row, which is hard to read as a
+  baseline table.
+- The set of the group's own documents is built when the documents are available (Q13).
+
+### Exact next step
+
+1. Step 2.5 (judge).
+
 ## Session 5 to 6 December 2026: evaluation script (step 2.3)
 
 - Metrics (27650b3, d788ff7): eval_metrics.py holds the metrics for answers, search, grounding,
