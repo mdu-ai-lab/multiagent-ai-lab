@@ -117,6 +117,8 @@ def test_evaluation_settings_match_the_job_and_ci():
     # A first session runs the unpublished pilot unless the person running it changes this
     assert values["LIMIT"] == 50
     assert values["RESTORE"] is None
+    # Every added dataset by default, in any account and mount layout
+    assert 'SET_FILES = Path("/kaggle/input")\n' in "".join(notebook["cells"][1]["source"])
     assert set(re.findall(r'version: "(\d+\.\d+\.\d+)"', CI)) == {values["UV_VERSION"]}
     assert values["REPO_URL"] == "https://github.com/mdu-ai-lab/multiagent-ai-lab.git"
     # The same helpers as the smoke test notebook, so a fix there is not missed here
@@ -144,6 +146,8 @@ def test_judge_settings_match_the_job_and_ci():
     # A first session runs a pilot unless the person running it changes this
     assert values["LIMIT"] == 100
     assert values["RESTORE"] is None
+    # Every added dataset by default, in any account and mount layout
+    assert 'INPUTS = Path("/kaggle/input")\n' in "".join(notebook["cells"][1]["source"])
     assert set(re.findall(r'version: "(\d+\.\d+\.\d+)"', CI)) == {values["UV_VERSION"]}
     assert values["REPO_URL"] == "https://github.com/mdu-ai-lab/multiagent-ai-lab.git"
     # The same helpers and machine, uv and code cells as the evaluation notebook
