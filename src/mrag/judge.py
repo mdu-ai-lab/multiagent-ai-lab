@@ -8,6 +8,8 @@
 #   and a set that stays on this computer only in the mac profile with an MLflow on this Mac.
 #   Faithfulness is scored only for a dataset whose evidence holds the text of its sources.
 #   A refusal that the route reports is scored by the rule of the guide, without the model.
+#   So is an answer the route reports as not a refusal when the question has no answer and
+#   no sources: it is wrong whatever it says.
 #   --variant order gives the sources in reverse order and --variant long gives a longer
 #   answer with the same claims. compare then shows how far these changes move the scores.
 # compare: two calibration runs of the same answers with the same judge setup: how many
@@ -242,13 +244,21 @@ def longer(question: str, answer: str) -> str:
 
 
 def rule_judgment(item: Item, answer: Answer, sources: list[str]) -> Judgment:
-    # The guide's rule for an answer that only says that it does not know
-    right = NO_ANSWER_EXPECTED in reference_lines(item)
+    # The guide's rules that need no model. A refusal is right when NO ANSWER EXPECTED is
+    # one of the references and makes no claim. Any other answer to a question whose only
+    # reference is NO ANSWER EXPECTED is wrong
+    if answer.refused:
+        correctness = 10 if NO_ANSWER_EXPECTED in reference_lines(item) else 0
+        faithfulness = 10 if sources else None
+        reason = "A refusal, scored by the rule of the guide"
+    else:
+        correctness, faithfulness = 0, None
+        reason = "An answer to a question without an answer, scored by the rule of the guide"
     return Judgment(
         id=item.id,
-        correctness=10 if right else 0,
-        faithfulness=10 if sources else None,
-        reason="A refusal, scored by the rule of the guide",
+        correctness=correctness,
+        faithfulness=faithfulness,
+        reason=reason,
         source="rule",
         raw=None,
         error=None,
@@ -258,11 +268,20 @@ def rule_judgment(item: Item, answer: Answer, sources: list[str]) -> Judgment:
     )
 
 
+def no_answer_rule(item: Item, answer: Answer, sources: list[str]) -> bool:
+    # True for an answer the route reports as not a refusal (refused is False, never None)
+    # to a question whose only reference is NO ANSWER EXPECTED. Without sources there is no
+    # faithfulness to score, so the model is not needed. With sources the model still scores
+    # both, by the same rule in the guide
+    only_no_answer = reference_lines(item) == [NO_ANSWER_EXPECTED]
+    return answer.refused is False and only_no_answer and not sources
+
+
 def judge_answer(
     client: LLMClient, guide: str, item: Item, answer: Answer, variant: str
 ) -> Judgment | None:
-    # None when the answer has no place in this variant: a failed answer, a refusal in the
-    # order or long variant or sources whose order cannot change
+    # None when the answer has no place in this variant: a failed answer, an answer scored by
+    # a rule in the order or long variant or sources whose order cannot change
     if answer.error is not None:
         return None
     sources = sources_of(item)
@@ -270,7 +289,7 @@ def judge_answer(
         if sources[::-1] == sources:
             return None
         sources = sources[::-1]
-    if answer.refused:
+    if answer.refused or no_answer_rule(item, answer, sources):
         return None if variant != "plain" else rule_judgment(item, answer, sources)
     text = answer.answer
     if variant == "long":

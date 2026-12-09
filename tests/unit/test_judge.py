@@ -733,3 +733,33 @@ def test_compare_refuses_runs_that_counted_other_answers(lab):
     path.write_text(json.dumps(metrics))
     with pytest.raises(JudgeError, match="different number of answers"):
         judge.compare(first, second)
+
+
+def test_an_answer_to_a_question_without_an_answer_is_wrong_by_rule():
+    # The route reports that it answered. The only reference is NO ANSWER EXPECTED
+    client = FakeJudge()
+    unanswerable = item(9, answers=["Unanswerable"], evidence=[])
+    wrong = judge.judge_answer(client, "g", unanswerable, answer("qasper:9", "Word2Vec"), "plain")
+    assert (wrong.source, wrong.correctness, wrong.faithfulness) == ("rule", 0, None)
+    assert client.calls == []
+    # It has no place in the longer variant, where its score cannot change
+    long = judge.judge_answer(client, "g", unanswerable, answer("qasper:9", "Word2Vec"), "long")
+    assert long is None and client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("case", "refused", "answers", "evidence"),
+    [
+        ("route does not report refusals", None, ["Unanswerable"], []),
+        ("a real reference exists too", False, ["Unanswerable", "Word2Vec"], []),
+        ("sources to check", False, ["Unanswerable"], ["A passage."]),
+    ],
+)
+def test_the_model_still_judges_every_other_answer(case, refused, answers, evidence):
+    client = FakeJudge()
+    entry = item(9, answers=answers, evidence=evidence)
+    judged = judge.judge_answer(
+        client, "g", entry, answer("qasper:9", "Word2Vec", refused), "plain"
+    )
+    # The model was asked (its fake reply may not fit the format), never the rule
+    assert judged.source != "rule" and len(client.calls) == 1, case
