@@ -5,7 +5,8 @@
 #   MRAG_MODELS_DIR    folder with the GGUF files converted locally
 # Settings come from the measurements in results/p0_resources.csv.
 # Main, embedding and reranker stay loaded together (measured peak about 11 GB of the
-# 12 GB GPU limit). The helper swaps with them, because all four do not fit.
+# 12 GB GPU limit). The helper swaps with them, because all four do not fit. The judge
+# swaps with both groups: it scores saved answers, so the other models are not needed then.
 
 macros:
   "server": >-
@@ -56,6 +57,14 @@ models:
       --rerank
       --ctx-size 4096
 
+  # Text only. The context holds the scoring guide, the question, the sources and the answer
+  "gemma-4-12b":
+    name: "Gemma 4 12B (judge, text only)"
+    cmd: |
+      ${server}
+      --model ${hub}/models--google--gemma-4-12B-it-qat-q4_0-gguf/snapshots/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf
+      --ctx-size 8192
+
 routing:
   router:
     use: group
@@ -75,3 +84,9 @@ routing:
           exclusive: true
           members:
             - "qwen3.5-2b"
+        # Loading the judge unloads the rag and helper groups
+        "judge":
+          swap: true
+          exclusive: true
+          members:
+            - "gemma-4-12b"

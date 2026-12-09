@@ -24,7 +24,7 @@ from mrag.config import PROJECT_ROOT, get_settings
 
 MODELS_FILE = PROJECT_ROOT / "configs" / "models.yaml"
 
-Role = Literal["main", "helper", "embedding", "reranker"]
+Role = Literal["main", "helper", "embedding", "reranker", "judge"]
 Message = dict[str, Any]
 
 

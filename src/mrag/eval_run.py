@@ -163,17 +163,21 @@ def run_folder(runs_dir: Path, name: str) -> Path:
     return folder
 
 
-def read_answers(folder: Path) -> list[Answer]:
-    # A line cut off by a stop (no line end) is removed, so its question is asked again. It is
-    # cut in bytes, because the stop can also split a letter such as å
-    path = folder / "answers.jsonl"
+def read_rows(path: Path) -> list[str]:
+    # The complete lines of a file written one line at a time. A line cut off by a stop (no
+    # line end) is removed, so its item is done again. It is cut in bytes, because the stop
+    # can also split a letter such as å
     if not path.is_file():
         return []
     data = path.read_bytes()
     if data and not data.endswith(b"\n"):
         data = data[: data.rfind(b"\n") + 1]
         path.write_bytes(data)
-    return [Answer(**json.loads(row)) for row in rows(data.decode("utf-8"))]
+    return rows(data.decode("utf-8"))
+
+
+def read_answers(folder: Path) -> list[Answer]:
+    return [Answer(**json.loads(row)) for row in read_rows(folder / "answers.jsonl")]
 
 
 def read_scores(folder: Path) -> list[Score]:

@@ -1,6 +1,7 @@
 # Which model serves which role in each profile. Read by src/mrag/llm_client.py.
 # Roles: main (answers, vision, agents), helper (routing and rewriting),
-# embedding (search vectors), reranker (re-scoring search results).
+# embedding (search vectors), reranker (re-scoring search results), judge (scores saved
+# answers in the evaluation, from another model family than main).
 # A model is a plain name or a name with a pinned Hugging Face revision.
 # Profiles without an entry here have no models yet.
 
@@ -40,6 +41,14 @@ mac:
       converted_locally: true
       files:
         Qwen3-VL-Reranker-2B-Q4_K_M.gguf: 8b98d325a9fb4b332634805ccd5416e504e713a50444dab1e9ecdb2e06691de0
+    judge:
+      # Google's own 4-bit build (quantization-aware training). Text only, so the image
+      # file of the release is not loaded
+      name: gemma-4-12b
+      source: google/gemma-4-12B-it-qat-q4_0-gguf
+      revision: 29d097773436b69ff9feafd636ab4cf873786537
+      files:
+        gemma-4-12b-it-qat-q4_0.gguf: 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
 
 gpu:
   # Kaggle 2 x T4. The name is the candidate in configs/gpu_candidates.yaml that was chosen

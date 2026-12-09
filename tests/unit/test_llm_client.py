@@ -93,7 +93,7 @@ def completion(content, reasoning=None):
 def test_models_file_is_valid():
     profiles = llm_client.load_models()
     assert profiles["mac"].backend == "openai_server"
-    assert set(profiles["mac"].models) == {"main", "helper", "embedding", "reranker"}
+    assert set(profiles["mac"].models) == {"main", "helper", "embedding", "reranker", "judge"}
     assert profiles["demo"].backend == "transformers"
     assert len(profiles["demo"].models["main"].revision or "") == 40
 
