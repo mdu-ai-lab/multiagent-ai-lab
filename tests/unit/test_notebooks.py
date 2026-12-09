@@ -1,7 +1,7 @@
-# Checks the GPU notebooks: the smoke test for Kaggle and Colab and the evaluation for Kaggle.
-# Valid notebook files without saved outputs, every cell labelled with its number and type,
-# the candidates of the right platform, the sets of ops/gpu_eval.py and the same uv version
-# as CI.
+# Checks the GPU notebooks: the smoke test for Kaggle and Colab and the evaluation and the
+# judge for Kaggle. Valid notebook files without saved outputs, every cell labelled with its
+# number and type, the candidates of the right platform, the sets of ops/gpu_eval.py and the
+# same uv version as CI.
 
 import ast
 import importlib.util
@@ -16,7 +16,7 @@ import yaml
 from mrag.config import PROJECT_ROOT
 
 PLATFORMS = ["kaggle", "colab"]
-NOTEBOOKS = [f"{platform}_gpu" for platform in PLATFORMS] + ["kaggle_eval"]
+NOTEBOOKS = [f"{platform}_gpu" for platform in PLATFORMS] + ["kaggle_eval", "kaggle_judge"]
 LABEL = re.compile(r"(?:### |# )Cell (\d+) \((Markdown|Code)\): \S")
 CANDIDATES = yaml.safe_load((PROJECT_ROOT / "configs" / "gpu_candidates.yaml").read_text())
 CI = (PROJECT_ROOT / ".github" / "workflows" / "ci.yml").read_text()
@@ -128,6 +128,36 @@ def test_evaluation_settings_match_the_job_and_ci():
             if isinstance(node, ast.FunctionDef) and node.name == name
         ]
         assert len(sources) == 2 and sources[0] == sources[1]
+
+
+def test_judge_settings_match_the_job_and_ci():
+    sys.path.insert(0, str(PROJECT_ROOT / "ops"))
+    path = PROJECT_ROOT / "ops" / "gpu_judge.py"
+    spec = importlib.util.spec_from_file_location("gpu_judge", path)
+    gpu_judge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gpu_judge)
+    notebook = load("kaggle_judge")
+    values = settings(notebook)
+    assert values["COMMIT"] == ""
+    for entry in values["RUNS"]:
+        assert gpu_judge.parse_run(entry)
+    # A first session runs a pilot unless the person running it changes this
+    assert values["LIMIT"] == 100
+    assert values["RESTORE"] is None
+    assert set(re.findall(r'version: "(\d+\.\d+\.\d+)"', CI)) == {values["UV_VERSION"]}
+    assert values["REPO_URL"] == "https://github.com/mdu-ai-lab/multiagent-ai-lab.git"
+    # The same helpers and machine, uv and code cells as the evaluation notebook
+    evaluation = load("kaggle_eval")
+    for name in ("run", "output"):
+        sources = [
+            ast.unparse(node)
+            for book in (notebook, evaluation)
+            for node in ast.parse("".join(book["cells"][1]["source"])).body
+            if isinstance(node, ast.FunctionDef) and node.name == name
+        ]
+        assert len(sources) == 2 and sources[0] == sources[1]
+    for number in (2, 3, 4, 5):
+        assert notebook["cells"][number]["source"] == evaluation["cells"][number]["source"]
 
 
 def test_both_notebooks_share_the_same_steps():

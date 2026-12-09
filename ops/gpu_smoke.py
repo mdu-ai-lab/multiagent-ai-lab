@@ -248,20 +248,26 @@ def find_vllm(name: str, servers: dict[str, Any]) -> tuple[Path, str]:
 
 
 def server_command(
-    name: str, candidate: dict[str, Any], model: Path, program: Path, port: int
+    name: str,
+    candidate: dict[str, Any],
+    model: Path,
+    program: Path,
+    port: int,
+    context: int = CONTEXT_SIZE,
 ) -> list[str]:
+    # context: the context size of the server. The judge needs more room than the answers
     settings = candidate["settings"]
     common = ["--host", "127.0.0.1", "--port", str(port)]
     if candidate["server"] == "llama_cpp":
         # Every layer on the GPUs. With 2 GPUs llama.cpp splits the layers between them
         return [
             str(program), "--model", str(model), "--alias", name, *common,
-            "--ctx-size", str(CONTEXT_SIZE), "--n-gpu-layers", "all", "--offline",
+            "--ctx-size", str(context), "--n-gpu-layers", "all", "--offline",
         ]  # fmt: skip
     command = [
         str(program), "serve", str(model), "--served-model-name", name, *common,
         "--dtype", settings["dtype"], "--tensor-parallel-size", str(settings["gpus"]),
-        "--max-model-len", str(CONTEXT_SIZE), "--max-num-seqs", str(settings["max_num_seqs"]),
+        "--max-model-len", str(context), "--max-num-seqs", str(settings["max_num_seqs"]),
     ]  # fmt: skip
     if "quantization" in settings:
         command += ["--quantization", settings["quantization"]]

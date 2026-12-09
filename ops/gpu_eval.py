@@ -83,12 +83,13 @@ def place_set_files(
         shutil.copyfile(found[digest], target)
 
 
-def link_runs(work: Path, out: Path) -> None:
-    # mrag.eval_run keeps its runs in <data folder>/eval-runs. That folder is a link to the
-    # output folder, so the saved answers outlive the session and the set files do not
-    runs = out / "eval-runs"
+def link_runs(work: Path, out: Path, part: str = "eval-runs") -> None:
+    # mrag.eval_run keeps its runs in <data folder>/eval-runs (mrag.judge in judge-runs). That
+    # folder is a link to the output folder, so the saved runs outlive the session and the
+    # set files do not
+    runs = out / part
     runs.mkdir(parents=True, exist_ok=True)
-    link = work / "data" / "eval-runs"
+    link = work / "data" / part
     link.parent.mkdir(parents=True, exist_ok=True)
     if link.is_symlink() and link.resolve() == runs.resolve():
         return
@@ -97,9 +98,9 @@ def link_runs(work: Path, out: Path) -> None:
     link.symlink_to(runs, target_is_directory=True)
 
 
-def remove_unfinished_copies(out: Path) -> None:
+def remove_unfinished_copies(out: Path, parts: tuple[str, ...] = ("eval-runs", "bundles")) -> None:
     # Left over from a stop during a restore
-    for part in ("eval-runs", "bundles"):
+    for part in parts:
         for folder in sorted((out / part).glob(f"*{RESTORING}")):
             shutil.rmtree(folder)
             print(f"Removed an unfinished copy: {part}/{folder.name}", flush=True)
@@ -120,12 +121,12 @@ def copy_folder(source: Path, target: Path) -> None:
     os.replace(copy, target)
 
 
-def restore(source: Path, out: Path) -> None:
+def restore(source: Path, out: Path, parts: tuple[str, ...] = ("eval-runs", "bundles")) -> None:
     # Copies the saved runs and bundles of an earlier session. A run or bundle that is already
-    # in the output folder is kept as it is
-    if not (source / "eval-runs").is_dir():
-        raise GpuEvalError(f"{source} has no eval-runs folder to restore")
-    for part in ("eval-runs", "bundles"):
+    # in the output folder is kept as it is. The first part holds the runs and must exist
+    if not (source / parts[0]).is_dir():
+        raise GpuEvalError(f"{source} has no {parts[0]} folder to restore")
+    for part in parts:
         if not (source / part).is_dir():
             continue
         for folder in sorted((source / part).iterdir()):
@@ -165,16 +166,16 @@ def saved_run(work: Path, name: str, expected: dict[str, Any]) -> dict[str, Any]
     return saved
 
 
-def forget_logging(work: Path, name: str) -> None:
+def forget_logging(work: Path, name: str, part: str = "eval-runs") -> None:
     # The run is finished. Its MLflow database is gone and no complete bundle exists. The run's
     # MLflow ID is removed, so mrag.eval_run scores and logs the saved answers again. It asks no
-    # question again
-    path = work / "data" / "eval-runs" / name / "run.json"
+    # question again (mrag.judge logs its saved judgments again in the same way)
+    path = work / "data" / part / name / "run.json"
     saved = json.loads(path.read_text())
     saved.pop("mlflow_run_id")
-    part = path.with_name("run.json.part")
-    part.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n")
-    os.replace(part, path)
+    temporary = path.with_name("run.json.part")
+    temporary.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n")
+    os.replace(temporary, path)
 
 
 def run_env(work: Path, base_url: str) -> dict[str, str]:
@@ -197,14 +198,17 @@ def eval_command(dataset: str, limit: int | None) -> list[str]:
     return command + (["--publish"] if limit is None else ["--limit", str(limit)])
 
 
-def run_set(dataset: str, limit: int | None, env: dict[str, str], work: Path, log: Path) -> None:
-    # The whole output goes to the log. The notebook shows every PROGRESS_EVERY-th answer and
-    # every other line, such as the scores at the end or an error
+def stream(
+    command: list[str], env: dict[str, str], work: Path, log: Path, every: int = PROGRESS_EVERY
+) -> int:
+    # Runs a command and returns its exit code. The whole output goes to the log. The notebook
+    # shows every every-th progress line and every other line, such as the scores at the end
+    # or an error
     log.parent.mkdir(parents=True, exist_ok=True)
     with (
         log.open("a", encoding="utf-8") as file,
         subprocess.Popen(
-            eval_command(dataset, limit),
+            command,
             cwd=work,
             env=env,
             stdout=subprocess.PIPE,
@@ -217,23 +221,28 @@ def run_set(dataset: str, limit: int | None, env: dict[str, str], work: Path, lo
         for text in process.stdout:
             file.write(text)
             answer = re.match(r"(\d+)/\d+ ", text)
-            if answer is None or int(answer[1]) % PROGRESS_EVERY == 0:
+            if answer is None or int(answer[1]) % every == 0:
                 print(text, end="", flush=True)
-    if process.returncode:
+    return process.returncode
+
+
+def run_set(dataset: str, limit: int | None, env: dict[str, str], work: Path, log: Path) -> None:
+    code = stream(eval_command(dataset, limit), env, work, log)
+    if code:
         raise GpuEvalError(
-            f"the {dataset} run stopped with exit code {process.returncode}: {log}. Its answers "
+            f"the {dataset} run stopped with exit code {code}: {log}. Its answers "
             "are saved. Start the job again to continue"
         )
 
 
-def is_complete(folder: Path, run_id: str) -> bool:
+def is_complete(folder: Path, run_id: str, run_files: tuple[str, ...] = RUN_FILES) -> bool:
     # export_bundle writes bundle.json last. A complete bundle passes the importer's check, is
     # the finished run itself and holds the run's result files
     try:
         bundle = import_runs.read_bundle(folder / "bundle.json")
     except (OSError, ValueError, import_runs.BundleError):
         return False
-    files = [folder / "files" / name for name in RUN_FILES]
+    files = [folder / "files" / name for name in run_files]
     return (
         bundle["source_run_id"] == run_id
         and bundle["status"] == "FINISHED"
@@ -241,12 +250,12 @@ def is_complete(folder: Path, run_id: str) -> bool:
     )
 
 
-def complete_bundle(out: Path, run_id: str) -> Path | None:
+def complete_bundle(out: Path, run_id: str, run_files: tuple[str, ...] = RUN_FILES) -> Path | None:
     # The run's complete bundle. Any other folder of the run is left over from a stop during
     # the export: it is removed
     complete = None
     for folder in sorted((out / "bundles").glob(f"*_{run_id}")):
-        if complete is None and is_complete(folder, run_id):
+        if complete is None and is_complete(folder, run_id, run_files):
             complete = folder
         else:
             shutil.rmtree(folder)
@@ -261,17 +270,26 @@ def complete_lines(path: Path) -> list[bytes]:
     return data[: data.rfind(b"\n") + 1].split(b"\n")[:-1]
 
 
-def answer_count(work: Path, name: str) -> int:
-    # Only complete answers: mrag.eval_run removes a cut-off answer and asks its question again
-    return len(complete_lines(work / "data" / "eval-runs" / name / "answers.jsonl"))
+# Where a kind of run keeps its folders and the file of its saved lines: the answers of an
+# evaluation run or the judgments of a judge run
+EVAL_LINES = ("eval-runs", "answers.jsonl")
 
 
-def note_machine(work: Path, name: str, machine: dict[str, str]) -> None:
+def answer_count(work: Path, name: str, lines: tuple[str, str] = EVAL_LINES) -> int:
+    # Only complete lines: mrag.eval_run removes a cut-off answer and asks its question again
+    # (mrag.judge removes a cut-off judgment and judges again)
+    part, file_name = lines
+    return len(complete_lines(work / "data" / part / name / file_name))
+
+
+def note_machine(
+    work: Path, name: str, machine: dict[str, str], lines: tuple[str, str] = EVAL_LINES
+) -> None:
     # Written before the session asks, so the machine is known even when the session ends
-    # without a word. The answers saved before it tell which sessions really answered
-    folder = work / "data" / "eval-runs" / name
+    # without a word. The lines saved before it tell which sessions really answered
+    folder = work / "data" / lines[0] / name
     folder.mkdir(parents=True, exist_ok=True)
-    entry = {"answers_before": answer_count(work, name), **machine}
+    entry = {"answers_before": answer_count(work, name, lines), **machine}
     path = folder / MACHINES
     # A record cut off by a stop is cut away first, so the new one starts on its own line. That
     # session asked nothing, as it writes its record before it asks
@@ -284,12 +302,12 @@ def note_machine(work: Path, name: str, machine: dict[str, str]) -> None:
         os.fsync(file.fileno())
 
 
-def machine_of(work: Path, name: str) -> dict[str, str]:
+def machine_of(work: Path, name: str, lines: tuple[str, str] = EVAL_LINES) -> dict[str, str]:
     # The GPUs and the server of the sessions that saved answers of this run. A value that
     # changed between them lists each one, so the run never names only one of several machines
-    path = work / "data" / "eval-runs" / name / MACHINES
+    path = work / "data" / lines[0] / name / MACHINES
     entries = [json.loads(text) for text in complete_lines(path)]
-    ends = [entry["answers_before"] for entry in entries[1:]] + [answer_count(work, name)]
+    ends = [entry["answers_before"] for entry in entries[1:]] + [answer_count(work, name, lines)]
     # Without any entry, zip ends at once
     answered = [
         entry for entry, end in zip(entries, ends, strict=False) if end > entry["answers_before"]
@@ -314,13 +332,15 @@ def logged_run(work: Path, run_id: str) -> bool:
     return True
 
 
-def write_bundle(run_id: str, work: Path, out: Path, name: str) -> Path:
+def write_bundle(
+    run_id: str, work: Path, out: Path, name: str, lines: tuple[str, str] = EVAL_LINES
+) -> Path:
     # The bundle of a finished run in this session's MLflow database. The GPUs and the server
     # of the sessions that answered are added to the run first, so the run says where it ran
     mlflow.set_tracking_uri(f"sqlite:///{work / 'mlflow.db'}")
     client = MlflowClient()
     logged = client.get_run(run_id).data.params
-    for key, value in machine_of(work, name).items():
+    for key, value in machine_of(work, name, lines).items():
         if key not in logged:
             client.log_param(run_id, key, value)
     bundle = gpu_smoke.export_bundle(run_id, out / "bundles")
