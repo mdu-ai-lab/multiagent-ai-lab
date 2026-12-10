@@ -67,13 +67,13 @@ gpu:
         model.safetensors-00003-of-00004.safetensors: 7ec36ba3a4176a44c3c0876ad80c56a2f70c84bf008d82e9501df642f17dadec
         model.safetensors-00004-of-00004.safetensors: b62b0c4cd7e44edee103ee8f4fe225f246d5e768e07bfd5f25b63a8aa1fdd0c6
     judge:
-      # The largest Gemma 4 candidate. It stays only if the judge pilot on Kaggle shows that
-      # it works. Otherwise the next smaller candidate replaces it
-      name: kaggle-llamacpp-gemma4-31b-4bit
-      source: google/gemma-4-31B-it-qat-q4_0-gguf
-      revision: 59dde24573e7e61570dba08b18a2e1fe246955ed
+      # Only for a check that the Mac's judge scores the same answers the same way on Kaggle:
+      # the same Gemma 4 12B file as the judge of the mac profile
+      name: kaggle-llamacpp-gemma4-12b-4bit
+      source: google/gemma-4-12B-it-qat-q4_0-gguf
+      revision: 29d097773436b69ff9feafd636ab4cf873786537
       files:
-        gemma-4-31B_q4_0-it.gguf: 179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b
+        gemma-4-12b-it-qat-q4_0.gguf: 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
 
 demo:
   # Loaded with Transformers inside the demo process
