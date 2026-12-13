@@ -1,5 +1,6 @@
 # Checks configs/gpu_candidates.yaml: every candidate names a known platform and server and
-# every download is pinned, so the GPU notebooks never fetch an unchecked file.
+# every download is pinned, so the GPU notebooks never fetch an unchecked file. Also checks
+# that CI accepts a known advisory only while a lock holds a version it affects.
 
 import re
 import tomllib
@@ -18,16 +19,47 @@ ACCEPTED_SETUPTOOLS = {
     "GHSA-h35f-9h28-mq5c": (83, 0, 0),
     "GHSA-xmj3-9gf7-h52w": (84, 1, 0),
 }
+# orjson advisories that CI accepts on the platform and vLLM lines (reasons in ci.yml). No
+# release fixes them yet, so they stay open up to the last affected version 3.13.0
+ACCEPTED_ORJSON = {"PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"}
+ORJSON_LAST_AFFECTED = (3, 13, 0)
+
+
+def version_parts(version: str) -> tuple[int, ...]:
+    parts = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
+    assert parts, f"unexpected version {version!r}"
+    return tuple(int(part) for part in parts.groups())
 
 
 def still_needed(setuptools: str | None) -> set[str]:
     # The advisories that are still open for this setuptools version. None: no setuptools
     if setuptools is None:
         return set()
-    parts = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", setuptools)
-    assert parts, f"unexpected setuptools version {setuptools!r}"
-    version = tuple(int(part) for part in parts.groups())
+    version = version_parts(setuptools)
     return {advisory for advisory, fixed in ACCEPTED_SETUPTOOLS.items() if version < fixed}
+
+
+def orjson_still_needed(orjson: str | None) -> set[str]:
+    # The orjson advisories that are still open for this version. None: no orjson
+    if orjson is None or version_parts(orjson) > ORJSON_LAST_AFFECTED:
+        return set()
+    return set(ACCEPTED_ORJSON)
+
+
+def lock_versions(folder) -> dict[str, str]:
+    lock = tomllib.loads((folder / "uv.lock").read_text())
+    return {package["name"]: package["version"] for package in lock["package"]}
+
+
+def ignored_by_audit() -> dict[str, set[str]]:
+    # The advisories that each pip-audit line of CI ignores, by the file it checks
+    ignored = {}
+    for line in CI.splitlines():
+        if "pip-audit" in line and not line.strip().startswith(("#", "-")):
+            target = re.search(r"\$RUNNER_TEMP/(\S+?\.txt)", line)
+            assert target, line
+            ignored[target.group(1)] = set(re.findall(r"--ignore-vuln (\S+)", line))
+    return ignored
 
 
 def test_llama_cpp_build_is_pinned():
@@ -56,20 +88,24 @@ def test_vllm_lock_matches_the_pinned_version():
     assert (folder / ".python-version").read_text() == python
 
 
-def test_ci_accepts_setuptools_advisories_only_while_they_are_open():
-    # CI may ignore an advisory only on the vLLM audit line and only while the vLLM lock
-    # holds a setuptools older than the version that fixes it
-    lock = tomllib.loads((PROJECT_ROOT / "ops" / "vllm-server" / "uv.lock").read_text())
-    setuptools = {package["name"]: package["version"] for package in lock["package"]}.get(
-        "setuptools"
-    )
+def test_ci_accepts_advisories_only_while_they_are_open():
+    # CI may ignore an advisory only on the audit line of a lock that holds a version it
+    # affects: setuptools for the vLLM lock, orjson for the platform and vLLM locks
+    platform = lock_versions(PROJECT_ROOT)
+    mlflow = lock_versions(PROJECT_ROOT / "ops" / "mlflow-server")
+    vllm = lock_versions(PROJECT_ROOT / "ops" / "vllm-server")
+    assert ignored_by_audit() == {
+        "platform.txt": orjson_still_needed(platform.get("orjson")),
+        "mlflow-server.txt": orjson_still_needed(mlflow.get("orjson")),
+        "vllm-server.txt": still_needed(vllm.get("setuptools"))
+        | orjson_still_needed(vllm.get("orjson")),
+    }
     commands = [
         line
         for line in CI.splitlines()
         if "--ignore-vuln" in line and not line.strip().startswith("#")
     ]
-    assert set(re.findall(r"--ignore-vuln (\S+)", "\n".join(commands))) == still_needed(setuptools)
-    assert all("vllm-server.txt" in line for line in commands)
+    assert all("pip-audit" in line for line in commands)
 
 
 def test_each_setuptools_exception_ends_with_its_fix():
@@ -102,3 +138,9 @@ def test_each_platform_compares_both_servers_on_the_9b_model():
             if candidate["platform"] == platform and candidate["source"] in sources_9b
         }
         assert servers == {"llama_cpp", "vllm"}, platform
+
+
+def test_each_orjson_exception_ends_with_its_fix():
+    assert orjson_still_needed("3.13.0") == ACCEPTED_ORJSON
+    assert orjson_still_needed("3.13.1") == set()
+    assert orjson_still_needed(None) == set()
