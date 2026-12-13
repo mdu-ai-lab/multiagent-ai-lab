@@ -15,7 +15,8 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
 | 2.5 Judge | Done (AT-2.5 passed) |
 | orjson advisories | Not done: no fixed release yet. Accepted for now (D54) |
 | Source order and length tests on more sets | Not done: they ran once on QASPER only |
-| Three Dependabot pull requests (uvicorn, setup-uv, Qdrant) | Not done: still open, not part of this phase |
+| Three Dependabot pull requests (Python packages, setup-uv, Qdrant) | Done after the tag: #21, #20 and #27 merged with CI green |
+| Milestones, requirements, traceability and testing status | Done after the tag on fix-phase-2 |
 
 - CI was red from 13 December on the orjson advisories of pip-audit, published on 10 December.
   The four advisories (PYSEC-2026-4403 to 4406) have no fixed release. Two of them are in
@@ -27,8 +28,16 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   three pip-audit commands of CI passed on the Mac with the exception, 0 open Dependabot and
   secret scanning alerts, 0 open issues, the ruleset protect-main active, the dashboard
   answered HTTP 200 and the demo Space was running.
-- Version 0.2.0 in pyproject.toml, uv.lock and CHANGELOG.md. The tag v0.2.0 goes on the merge
-  commit on main.
+- Version 0.2.0 in pyproject.toml, uv.lock and CHANGELOG.md. The tag v0.2.0 is on the merge
+  commit a810f49 on main (pull request #26).
+- After the tag: the Dependabot pull requests #21 (setup-uv 10.4.2), #20 (Qdrant v1.20.2) and
+  #27 (six Python packages) were merged with CI green. The branches fix-phase-1 and
+  update-main were already gone from GitHub. judge-12b-check stays (D53).
+- Docs brought in line on fix-phase-2: milestones M-1 and M-2 done, FR-API-001, FR-EVAL-001,
+  FR-EVAL-002 and NFR-REPRO-002 implemented, the testing status updated.
+- Tests on main at 0271ae9: 707 unit tests passed on the Mac and in CI. The 28 Mac tests
+  passed on the Mac with llama-swap and MLflow. The 4 transformers tests were not run again.
+- No reminder is scheduled for an orjson release. The test only fails when a lock changes.
 
 ### Exact next step
 

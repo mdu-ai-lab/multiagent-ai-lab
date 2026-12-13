@@ -5,6 +5,11 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+### Changed
+
+- Package updates after version 0.2.0, each release at least 7 days old: setup-uv 10.4.2 in the workflows, Qdrant v1.20.2 in compose.yaml and six Python packages (among them fastapi 0.165.2, openai 3.65.0, pydantic-settings 2.16.4, sqlalchemy 2.1.10 and uvicorn 0.55.0).
+- Docs: the milestones of Phase 1 and Phase 2 are done. FR-API-001, FR-EVAL-001, FR-EVAL-002 and NFR-REPRO-002 are implemented. The testing status shows the test results of 13 December 2026.
+
 ## [0.2.0] - 2026-12-13
 
 ### Security
