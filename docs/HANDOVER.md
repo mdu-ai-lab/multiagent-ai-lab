@@ -2,6 +2,41 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 13 December 2026: end of Phase 2 (version 0.2.0)
+
+- All 5 steps of Phase 2 are done and AT-2.1 to AT-2.5 passed.
+
+| Item | State |
+|---|---|
+| 2.1 Datasets | Done (AT-2.1 passed) |
+| 2.2 Test sets | Done (AT-2.2 passed) |
+| 2.3 Evaluation script | Done (AT-2.3 passed) |
+| 2.4 Baselines | Done (AT-2.4 passed) |
+| 2.5 Judge | Done (AT-2.5 passed) |
+| orjson advisories | Not done: no fixed release yet. Accepted for now (D54) |
+| Source order and length tests on more sets | Not done: they ran once on QASPER only |
+| Three Dependabot pull requests (uvicorn, setup-uv, Qdrant) | Not done: still open, not part of this phase |
+
+- CI was red from 13 December on the orjson advisories of pip-audit, published on 10 December.
+  The four advisories (PYSEC-2026-4403 to 4406) have no fixed release. Two of them are in
+  orjson.dumps, which gradio uses for every reply of the demo. The owner paused the demo,
+  then started it again and accepted the risk until a fix is released (D54). CI now accepts
+  these four on the platform and vLLM audits only. tests/unit/test_gpu_candidates.py fails
+  as soon as a lock holds an orjson newer than 3.13.0.
+- Full check before the merge: ruff and mypy clean, 707 unit tests passed on the Mac, the
+  three pip-audit commands of CI passed on the Mac with the exception, 0 open Dependabot and
+  secret scanning alerts, 0 open issues, the ruleset protect-main active, the dashboard
+  answered HTTP 200 and the demo Space was running.
+- Version 0.2.0 in pyproject.toml, uv.lock and CHANGELOG.md. The tag v0.2.0 goes on the merge
+  commit on main.
+
+### Exact next step
+
+1. When an orjson release fixes the four advisories: update orjson in uv.lock and
+   ops/vllm-server/uv.lock, remove the exception in CI and in the test, check that CI passes
+   and that the demo runs the fixed version with one normal chat.
+2. Phase 3, only when the owner says "start Phase 3".
+
 ## Session 9 to 13 December 2026: judge (step 2.5)
 
 - Judge (7bad8f4): judge.py with the scoring guide configs/prompts/judge_system.txt, Gemma 4

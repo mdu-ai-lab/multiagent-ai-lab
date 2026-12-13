@@ -5,6 +5,12 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+### Security
+
+- orjson 3.13.0 has four advisories with no fixed release yet (PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405 and PYSEC-2026-4406). orjson comes only through gradio for the demo and through vLLM for the vLLM server. The owner accepted the risk for the public demo until a fix is released. CI accepts these four on the platform and vLLM audits only. A test fails as soon as a lock holds an orjson newer than 3.13.0, so the exception is then removed.
+
 ### Added
 
 - uv run python -m mrag.judge scores the saved answers of an evaluation run for correctness and faithfulness from 0 to 10 by the scoring guide configs/prompts/judge_system.txt. Gemma 4 12B is the judge on the Mac and Gemma 4 31B in the gpu profile. A refusal and an answer that the route reports as not a refusal to a question whose only reference is NO ANSWER EXPECTED and that has no sources are scored by the guide's rules without the model. --purpose calibration (the default) tests the judge itself and refuses test splits and the sets that stay on this computer. --purpose final judges runs for results on any split and judges a set that stays on this computer only in the mac profile with its MLflow and model server on this Mac. Each judge run is bound to the answers it judged. compare shows how far the scores of the same answers moved between two judge runs. sheet makes a blind check sheet without the judge's scores and agreement compares the scores on a filled sheet with the judge's.
