@@ -59,7 +59,7 @@ Components, entities and APIs per requirement are listed in each module document
 | FR-CALC-002 | [calculations](../03-functional-modules/calculations.md) | AT-11.2 | Not implemented |
 | FR-CALC-003 | [calculations](../03-functional-modules/calculations.md) | AT-11.3 | Not implemented |
 | FR-AUD-001 | [audio](../03-functional-modules/audio.md) | AT-14.2 | Not implemented |
-| FR-API-001 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.6 | Not implemented |
+| FR-API-001 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.6 | Implemented (src/mrag/api.py) |
 | FR-API-002 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-13.1 | Not implemented |
 | FR-UI-001 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.10, AT-13.2 | Not implemented |
 | FR-UI-002 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.10 | Implemented (src/mrag/ui.py) |
@@ -70,8 +70,8 @@ Components, entities and APIs per requirement are listed in each module document
 | FR-OPS-003 | [delivery-and-operations](../03-functional-modules/delivery-and-operations.md) | AT-1.9 | Implemented (.github/workflows/health.yml) |
 | FR-OPS-004 | [delivery-and-operations](../03-functional-modules/delivery-and-operations.md) | AT-0.6 | Implemented verification incomplete (make pull-inbox not tested yet) |
 | FR-OPS-005 | [delivery-and-operations](../03-functional-modules/delivery-and-operations.md) | AT-13.4 | Not implemented |
-| FR-EVAL-001 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.3 | Not implemented |
-| FR-EVAL-002 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.4 | Not implemented |
+| FR-EVAL-001 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.3 | Implemented (src/mrag/eval_metrics.py, src/mrag/eval_run.py) |
+| FR-EVAL-002 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.4 | Implemented (the route no_documents in src/mrag/eval_run.py, ops/gpu_eval.py) |
 | FR-EVAL-003 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.5 | Implemented (src/mrag/judge.py, ops/gpu_judge.py) |
 | FR-ADM-001 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-12.4 | Not implemented |
 | FR-ADM-002 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.10 | Implemented (src/mrag/auth.py, src/mrag/admin.py) |

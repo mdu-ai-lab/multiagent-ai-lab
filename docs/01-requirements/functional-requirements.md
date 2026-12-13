@@ -59,7 +59,7 @@ All requirements come from WORK_PLAN.md v1.10. They are proposed until the group
 | FR-CALC-002 | Run model-written pandas code in a locked sandbox | 11.2 | Not implemented |
 | FR-CALC-003 | Show plots in the chat with code and source table cited | 11.3 | Not implemented |
 | FR-AUD-001 | Transcribe audio with timestamps. Citations point to time ranges | 14.2 | Not implemented |
-| FR-API-001 | Versioned API under /v1, experimental until Phase 13 | 1.6 | Not implemented |
+| FR-API-001 | Versioned API under /v1, experimental until Phase 13 | 1.6 | Implemented (src/mrag/api.py) |
 | FR-API-002 | Hardened login with tokens for other apps, rate limits, clear errors and a frozen /v1 contract | 13.1 | Not implemented |
 | FR-UI-001 | Web UI with chat list, streaming chat, file upload, web toggle, source panel with highlight, extraction view, export, notebook view and mind map and graph view | 1.10, 13.2 | Not implemented |
 | FR-UI-002 | Chat web page from Phase 1: chat list, saved chats per user, streamed answers, settings, English and Swedish, themes | 1.10 | Implemented (src/mrag/ui.py) |
@@ -70,8 +70,8 @@ All requirements come from WORK_PLAN.md v1.10. They are proposed until the group
 | FR-OPS-003 | Weekly health check that opens a GitHub issue on failure | 1.9 | Implemented (.github/workflows/health.yml) |
 | FR-OPS-004 | One-way backup to Google Drive, inbox import and restore test | 0.6 | Implemented verification incomplete (make pull-inbox not tested yet) |
 | FR-OPS-005 | Local monitoring view of latency, errors, fallbacks and low-rated answers | 13.4 | Not implemented |
-| FR-EVAL-001 | Evaluation scripts with metrics per route, logged to MLflow | 2.3 | Not implemented |
-| FR-EVAL-002 | Closed-book baselines per profile | 2.4 | Not implemented |
+| FR-EVAL-001 | Evaluation scripts with metrics per route, logged to MLflow | 2.3 | Implemented (src/mrag/eval_metrics.py, src/mrag/eval_run.py) |
+| FR-EVAL-002 | Closed-book baselines per profile | 2.4 | Implemented (the route no_documents in src/mrag/eval_run.py, ops/gpu_eval.py) |
 | FR-EVAL-003 | Judge model with a frozen scoring guide and a human check | 2.5 | Implemented (src/mrag/judge.py, ops/gpu_judge.py) |
 | FR-ADM-001 | Users and collections stored in the database. Each user sees only their collections. How collections are created and shared: REQUIRES CONFIRMATION | 12.4 | Not implemented |
 | FR-ADM-002 | Sign-up, login, sessions, the roles member and admin and an admin panel to manage users | 1.10 | Implemented (src/mrag/auth.py, src/mrag/admin.py) |
