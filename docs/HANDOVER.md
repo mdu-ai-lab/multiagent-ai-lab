@@ -2,6 +2,336 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 13 December 2026: end of Phase 2 (version 0.2.0)
+
+- All 5 steps of Phase 2 are done and AT-2.1 to AT-2.5 passed.
+
+| Item | State |
+|---|---|
+| 2.1 Datasets | Done (AT-2.1 passed) |
+| 2.2 Test sets | Done (AT-2.2 passed) |
+| 2.3 Evaluation script | Done (AT-2.3 passed) |
+| 2.4 Baselines | Done (AT-2.4 passed) |
+| 2.5 Judge | Done (AT-2.5 passed) |
+| orjson advisories | Not done: no fixed release yet. Accepted for now (D54) |
+| Source order and length tests on more sets | Not done: they ran once on QASPER only |
+| Three Dependabot pull requests (uvicorn, setup-uv, Qdrant) | Not done: still open, not part of this phase |
+
+- CI was red from 13 December on the orjson advisories of pip-audit, published on 10 December.
+  The four advisories (PYSEC-2026-4403 to 4406) have no fixed release. Two of them are in
+  orjson.dumps, which gradio uses for every reply of the demo. The owner paused the demo,
+  then started it again and accepted the risk until a fix is released (D54). CI now accepts
+  these four on the platform and vLLM audits only. tests/unit/test_gpu_candidates.py fails
+  as soon as a lock holds an orjson newer than 3.13.0.
+- Full check before the merge: ruff and mypy clean, 707 unit tests passed on the Mac, the
+  three pip-audit commands of CI passed on the Mac with the exception, 0 open Dependabot and
+  secret scanning alerts, 0 open issues, the ruleset protect-main active, the dashboard
+  answered HTTP 200 and the demo Space was running.
+- Version 0.2.0 in pyproject.toml, uv.lock and CHANGELOG.md. The tag v0.2.0 goes on the merge
+  commit on main.
+
+### Exact next step
+
+1. When an orjson release fixes the four advisories: update orjson in uv.lock and
+   ops/vllm-server/uv.lock, remove the exception in CI and in the test, check that CI passes
+   and that the demo runs the fixed version with one normal chat.
+2. Phase 3, only when the owner says "start Phase 3".
+
+## Session 9 to 13 December 2026: judge (step 2.5)
+
+- Judge (7bad8f4): judge.py with the scoring guide configs/prompts/judge_system.txt, Gemma 4
+  12B on the Mac through llama-swap, the commands run, compare, sheet and agreement (D53).
+  --purpose calibration tests the judge itself and --purpose final judges runs for results.
+  Every judge run of this step used calibration.
+- Rule for answers to a question without an answer (735a196): an answer that the route
+  reports as not a refusal to a question whose only reference is NO ANSWER EXPECTED and that
+  has no sources scores 0 for correctness without asking the model, as the guide says.
+- Judge job on Kaggle (2ab0125): ops/gpu_judge.py with notebooks/kaggle_judge.ipynb and
+  Gemma 4 31B on llama.cpp b11960. An outside review found 2 problems in the draft: a
+  restored judge run was not checked against the hash of its answers and the importer wrote
+  to MLflow before it checked for a name taken on the Mac. Both are fixed and each has a test.
+- Notebook inputs (b32da74): both Kaggle notebooks read /kaggle/input by default. The pilot
+  first failed because Kaggle mounts a dataset under /kaggle/input/datasets/<owner>/<name>.
+- Pilot (31B, QASPER, first 100 answers): 21 model judgments, 0 invalid, 0 failed, 9.4 s per
+  judgment, 155 s to load, 10,775 and 11,133 MiB of GPU memory after loading.
+- Kaggle batch (31B, commit b32da74, 6 judge runs, 816 model judgments, 0 invalid, 0 failed,
+  1 hour 34 minutes): the results and the three reliability tests are in D53. Bundles and logs
+  are on the SSD in .scratch/kaggle/batch-output and imported into MLflow on the Mac.
+- Check of the Mac's 12B judge on Kaggle: branch judge-12b-check (74aece4) changes only the
+  judge of the gpu profile in configs/models.yaml to the same 12B file as the Mac's. It is never
+  merged and is kept so the recorded commit stays reachable. One judge run on QASPER: 85 model
+  judgments, 0 invalid, 0 failed, 4.0 s per judgment. The notebook log covers 10 minutes 10
+  seconds: the server was ready after 80 s (4,253 and 4,665 MiB of GPU memory) and the
+  judging took 5 minutes 40 seconds. Results in D53. judge compare refuses two runs with
+  another profile or judge model, so the common model-scored answers were compared with a
+  separate read-only script that is not in the repo.
+- CI of judge-12b-check was red only in the pip-audit step: 4 advisories for orjson 3.13.0
+  (PYSEC-2026-4403 to 4406, published 10 December 2026, no fixed version yet). orjson comes
+  with gradio in the demo group and with the vLLM server environment. The unit tests were
+  skipped in CI. On the Mac a copy of b32da74 with the same change passed 705 tests. The one
+  failure needs a .git folder, which the copy did not have. The judge notebook installs
+  without the demo group and its log showed that orjson was not in the job's environment
+  before the model loaded. The audit is unchanged.
+- Blind sheets (in data/annotations-local/judge/, on the Mac only): judge-check-31b (20
+  answers: 7 QASPER, 7 MuSiQue and 6 2WikiMultihopQA) was filled by a separate automated
+  review, not a person. Its comparison is labelled as such and kept in
+  data/annotations-local/judge/automated-review/. judge-check-31b-human has 20 other answers
+  from the same runs with no answer of the first sheet. The owner scored it independently,
+  before looking at the comparison scores.
+- Agreement with a person (uv run python -m mrag.judge agreement judge-check-31b-human,
+  result in data/annotations/judge/judge-check-31b-human.json): pass or fail agreed on 20 of
+  20 correctness and 7 of 7 faithfulness scores. Details in D53.
+- Tests: 706 passed on the Mac on b32da74. CI was green on b32da74.
+
+Open:
+- orjson 3.13.0 keeps pip-audit red on every push until a fixed version is out.
+- The source order and length tests ran once on QASPER only.
+
+### Exact next step
+
+1. End of Phase 2: the done and not-done table of the phase, the merge of phase-2 into main
+   and the version tag. Then the owner decides when Phase 3 starts.
+
+## Session 6 to 8 December 2026: baselines (step 2.4)
+
+- Route without documents (83d6842): the route no_documents in eval_run.py with the prompt
+  configs/prompts/no_documents_system.txt and the refusal text NO ANSWER (D52). The label
+  answer instead of refusal replaces made-up claim for an answer to a question without an
+  answer. The dashboard shows the split of a run. An outside review found 5 problems in the
+  draft: MKQA keeps yes and no in English (7 of 400 regression and 109 of 8,032 test
+  questions), TAT-DQA needs the scale of a number (95 of 216 and 827 of 1,663), Jag vet inte
+  was labelled made-up claim, a QASPER refusal could score right and count as a wrong refusal
+  (28 of 400 and 164 of 1,451) and refusal recall was shown without its count. All are fixed
+  and each has a test.
+- Timing on the Mac (20 MKQA dev questions, not published): 2.91 s per answer, 95% within
+  14.5 s, wired memory peak 8.48 GiB, swap peak 1.89 GiB. The model broke the prompt 7 times:
+  5 full Swedish sentences, 1 list of 305 tokens and 1 Ja. 10 of the 11 questions without an
+  answer need a long answer, which MKQA counts as no answer. The owner kept the prompt.
+- Mac baselines (6 and 7 December 2026, Qwen3.5-9B through llama-swap, commit 83d6842,
+  43 minutes for 2,604 questions, published in 700b42c except fresh):
+  | Set (regression) | Questions | Correct | F1 or score | Refusal precision / recall | Failed | s per answer (95%) |
+  |---|---|---|---|---|---|---|
+  | MKQA | 400 | 0.195 | 0.226 | 0.679 / 0.267 | 1 | 1.80 (2.53) |
+  | 2WikiMultihopQA | 400 | 0.230 | 0.288 | no question without an answer | 0 | 0.64 (1.01) |
+  | MuSiQue | 382 | 0.120 | 0.115 | 0.50 / 0.188 | 0 | 0.52 (0.87) |
+  | QASPER | 400 | 0.107 | 0.126 | 0.049 / 0.625 | 0 | 0.89 (1.40) |
+  | ScandiQA | 193 | 0.197 | 0.200 | 0.692 / 0.24 | 0 | 0.81 (1.89) |
+  | LongDocURL | 394 | 0.102 | 0.110 | 0.003 / 0.5 | 0 | 0.81 (1.62) |
+  | TAT-DQA | 216 | 0.014 | 0.028 | no question without an answer | 0 | 0.71 (1.04) |
+  | fresh (test, local only) | 219 | 0.114 | 0.088 | 0.173 / 0.667 | 0 | 1.27 (2.11) |
+  The failed MKQA answer hit the time limit. Wired memory peaked at 8.4 to 9.2 GiB and swap at
+  5.97 GiB (during fresh). Every run scored again with identical numbers. MKQA: the model
+  answered 99 of the 136 questions without an answer instead of refusing (54 long answer only,
+  8 long answer and unanswerable, 37 unanswerable only).
+- GPU evaluation job (3627129): ops/gpu_eval.py, notebooks/kaggle_eval.ipynb and changes to
+  ops/import_runs.py and ops/gpu_smoke.py (D52). Outside reviews found 13 problems in the
+  drafts: a stopped job could not continue in a new session, a saved run was reused without a
+  version check, the timeout was described wrongly, the pilot used test questions, a job
+  stopped during the bundle export left a half bundle, the upload files were described as
+  without document text (QASPER holds paper paragraphs), a recovered run could be imported
+  twice or name the wrong GPU, an empty bundle counted as complete, a cut answer stopped the
+  count, a bundle with the same key and other answers was skipped, a cut machine record broke
+  the bundle and a restore could leave a half bundle.json. Four more were found while fixing:
+  a second evaluation of the same code was possible, two copies were not done in one move and
+  a unit test wrote an mlruns folder into the repo. All are fixed and each has a test.
+- Kaggle pilot (7 December 2026, 2 x T4, driver 580.178.04, vLLM 0.33.0, 2WikiMultihopQA
+  regression 50, not published): server ready after 695 s, 0.54 s per answer (95% within
+  0.874 s), correct 0.16, F1 0.221, 6 wrong refusals, 0 failed, 0.55 GPU hours by the job's
+  count (time x 2 GPUs).
+- GPU baselines (7 and 8 December 2026, one Kaggle session, 2 x T4, driver 580.178.04,
+  vLLM 0.33.0, commit 3627129, published in 07c66d8). The 5 test files were uploaded as a
+  private Kaggle dataset:
+  | Set (test) | Questions | Correct | F1 or score | Refusal precision / recall | Failed | s per answer (95%) |
+  |---|---|---|---|---|---|---|
+  | MuSiQue | 3,868 | 0.187 | 0.105 | 0.50 / 0.335 | 0 | 0.40 (0.60) |
+  | QASPER | 1,451 | 0.181 | 0.201 | 0.056 / 0.734 | 0 | 0.45 (1.47) |
+  | LongDocURL | 1,931 | 0.081 | 0.087 | 0.004 / 1.0 | 0 | 0.36 (0.51) |
+  | TAT-DQA | 1,663 | 0.002 | 0.021 | no question without an answer | 0 | 0.44 (0.80) |
+  | 2WikiMultihopQA | 10,061 | 0.282 | 0.326 | no question without an answer | 0 | 0.40 (0.76) |
+  The answers took 2 hours 8 minutes (the sum of the answer times). The last run finished at
+  00:50 on 8 December (Stockholm time). The length of the whole session and its GPU hours were
+  not recorded. A stop and restore on Kaggle was not tested. make pull-inbox imported the
+  5 bundles and skipped the 7 it already had.
+- Tests: 616 unit tests and the 8 official scorer tests passed on the Mac on phase-2 on
+  8 December. CI was green on 07c66d8 (unit tests and the 2 CI model tests). The other 19 Mac
+  tests and the 4 transformers tests were not run again in this step.
+- An untracked mlruns/ folder in the repo was written by the unit test of the import before
+  3627129. It was no longer in the repo folder on 13 December 2026.
+
+Open:
+- The MKQA and ScandiQA test sets have no baseline: their files stay on the Mac (data cards)
+  and the Mac runs the regression sets.
+- The prompt asks for yes or no in English. One ScandiQA test reference is Ja and one fresh
+  reference is Nej.
+- The dashboard shows each metric of a run as its own row, which is hard to read as a
+  baseline table.
+- The set of the group's own documents is built when the documents are available (Q13).
+
+### Exact next step
+
+1. Step 2.5 (judge).
+
+## Session 5 to 6 December 2026: evaluation script (step 2.3)
+
+- Metrics (27650b3, d788ff7): eval_metrics.py holds the metrics for answers, search, grounding,
+  extraction, calculations, refusal and speech with a paired bootstrap. filelock 4.3.2 (375d969).
+- Official scorers (e9c280f): where a dataset has an official scorer its rules are followed.
+  Selected answer-score functions of the pinned scorers of 6 datasets gave the same scores as
+  ours on answers made from the dev references with fixed changes, not on model answers. The
+  2WikiMultihopQA and QASPER reference answers equal those of the official scripts. 8 Mac tests,
+  one of them stops the check when a scorer file differs from its pinned SHA-256. Builder
+  version 4: 2WikiMultihopQA references include the other names of each answer and MKQA
+  references follow mkqa_eval.py: MKQA dev questions without an answer went from 344 to 667,
+  test from 1,375 to 2,575.
+- Evaluation runner (285d233): eval_run.py with run, rescore and compare. Three outside reviews
+  found 11 problems (among them a partial run that could be published, "I don't know" labelled
+  as a made-up claim, 984e3 and 984_000 million scored right in TAT-DQA, a run logged twice and
+  the run names "." and ".."). All are fixed and each has a test. 28 deliberate bugs were all
+  caught by the tests. 329,634 scores over all questions of 8 datasets (3 answers and 3 refusal
+  flags each) checked two rules: no label on a question without an answer while refusals are
+  unknown and a refusal of such a question always right. Neither rule was broken.
+- AT-2.3 on the Mac (5 and 6 December 2026, Qwen3.5-9B through llama-swap, MLflow running):
+  | Run | Questions | Seconds per answer | 95% within | Rescore |
+  |---|---|---|---|---|
+  | timing-5 | 5 | 13.0 | 33.1 s | IDENTICAL |
+  | ask-twice-a | 100 | 15.7 | 39.0 s | IDENTICAL |
+  | ask-twice-b | 100 | 16.2 | 39.2 s | IDENTICAL |
+  timing-5 includes loading the model (first answer 33.1 s).
+  compare ask-twice-a ask-twice-b: 0 of 100 answers changed, every score difference 0.0. This is
+  chat repeatability on that sample at temperature 0, one question at a time, on this Mac. Other
+  hardware, several questions at once or a temperature above 0 were not tested. Exact match 0.0
+  and F1 0.041: the chat route answers in full sentences while MKQA references are short. Some
+  answers are also wrong in fact, for example 112 episodes of Gossip Girl where the reference
+  is 121.
+- Memory of the whole Mac, other programs included (GiB): before the runs swap was 2.25.
+  | Run | Wired memory peak | Swap peak |
+  |---|---|---|
+  | timing-5 | 8.47 | 2.25 |
+  | ask-twice-a | 9.00 | 10.07 |
+  | ask-twice-b | 9.08 | 11.13 |
+  A reading after the runs showed 10.21 GiB of swap in use. The Mac stayed stable and no answer
+  failed. Which programs were moved to swap was not checked.
+- Tests: 573 unit tests and the 8 official scorer tests passed on the Mac on phase-2 on
+  5 December. CI was green on 285d233 (unit tests and the 2 CI model tests). The other 19 Mac
+  tests and the 4 transformers tests were not run again in this step.
+- Runs are kept in data/eval-runs/ (not in Git). The 3 MLflow runs are not published.
+
+Open:
+- The set of the group's own documents is built when the documents are available (Q13).
+- No route reports refusals yet, so refusal scores and the labels of questions without an
+  answer wait for a route that does.
+
+### Exact next step
+
+1. Step 2.4 (baselines).
+
+## Session 24 November to 5 December 2026: fresh set, multi-hop split and version 0.1.1
+
+- Fresh set (2.2.5): 220 questions over 20 documents published March to September 2026 (10 arXiv
+  papers under CC BY 4.0, 10 SOU reports from Riksdagen open data), 11 per document, 34 without
+  an answer in the document. Kept only on the Mac in data/annotations-local/fresh/ with the PDFs
+  and their SHA-256. Every quote was checked on its page, every calculation recomputed and every
+  question without an answer searched again with all word forms. Two outside reviews found 16
+  rows to correct (3 wrong answers, the rest wording). All are corrected.
+- Fresh set verdicts (D50): the owner decided that two separate reviews replace the owner's
+  check. Review one: every quote found on its page, 32 calculations recomputed, 18 figures
+  looked at, every question without an answer searched in the whole text and on all 76 pages
+  with a large picture. Review two (separate): 185 of 186 answerable rows passed, one page
+  citation was added (en-2605.28245-03 now cites pages 15 and 16). It did not finish the
+  pictures for the 34 rows without an answer; review one did them and found Figure 3 of arXiv
+  2603.08385 with a dose scale of 0 to 64 Gy, so en-2603.08385-10 is marked fix and left out.
+  A random sample of 20 rows was checked by review two (19 OK, the one WRONG is the page
+  citation above). No person checked the rows. build-fresh: 219 test questions, 33 without an
+  answer (manifest sha256 bdd9e67d5d36).
+- uv run python -m mrag.eval_sets build-fresh (cd5526b) builds the fresh set from the rows
+  marked correct only and refuses to run while a row has no verdict.
+- Multi-hop split (db20d7c): 2WikiMultihopQA and MuSiQue shared the passages that answer test
+  questions with dev (2,613 and 2,077 test questions). Questions that share a supporting article
+  now form groups, dev is filled to at most 20% in a fixed hash order and a dev question that
+  shows a test answer article is left out. 0 test answer articles are left in dev. Distractor
+  passages are still shared (data cards).
+- Version 0.1.1 (pull request #23, tag v0.1.1 on 6a5055e): MLflow 3.18.0 for advisory
+  CVE-2026-53995 with mlflow db upgrade (all 4 experiments and 16 runs kept), the chat page
+  keeps the open chat while an answer streams, the demo backend no longer waits forever and
+  stops its generation, a failed backup snapshot is never uploaded, a second message to a busy
+  chat is refused. CI, the demo deployment and the dashboard were green on main.
+- main merged into phase-2 (25ad10d). Only CHANGELOG.md conflicted.
+- Test sets, builder version 3: an outside review found questions, reports and papers shared between dev and test. Measured before: 168 ScandiQA test questions in MKQA dev, 163 MKQA test questions in ScandiQA dev, 16 MKQA questions with the same text on both sides, 98 TAT-DQA reports on both sides and 2 PeerSum papers on both sides. After: 0 for each. 346 MKQA questions changed side and ScandiQA is unchanged. TAT-DQA dev has 216 questions from 22 reports. 12 of the 15 sets are byte-identical to before. Two builds gave identical files and every regression set is part of its dev set.
+- A second review: one more PeerSum paper (AriEL, ICLR 2021 and ICLR 2022 with a revised abstract) was in val and test, so PeerSum now leaves out a val paper with the title of a test paper (3 papers, all checked to be the same work). The score gate names the split of a limit. The fresh set refuses an incomplete row marked correct. Shared sources between datasets (Belebele and FLEURS, the Wikipedia sets) are recorded in the data cards: each dataset is held out on its own. The owner agreed to R10 for the fresh set (D50). There are no own documents yet (Q13).
+- The MLflow import does a cut-off import again. The evaluation gate counts a score only on
+  the current version of the test set (the first 12 characters of its SHA-256 in
+  configs/eval/testsets.json). The rules and decisions no longer name development tools.
+- Problems and fixes: pip-audit turned red for mlflow 3.17.2 (fixed by 0.1.1). The package
+  version stayed 0.1.0 at the v0.1.1 tag. The tag is not moved; the fix comes with a test that
+  the package version, the newest changelog version and the latest tag agree. A real-model
+  test of the old Transformers code filled the Mac's memory, so such tests of old code are not
+  run again.
+- A third review: PeerSum had 6 more val papers that are test papers sent again under a new
+  title (NUQ, RainNet, LOCo, SDGM, a universal attack paper and a shared filter bases paper).
+  Detection rule: a val paper is also left out when the shared distinct five-word runs of its
+  abstract and a test abstract reach a tenth of the smaller run count. The filter bases pair
+  reaches only 2.7% (rewritten abstract), so it is on a list of copies found by reading. All 9
+  left-out pairs were read and are the same work. Different papers reach at most 6%. PeerSum
+  dev has 1,487 papers, test is unchanged. A fresh row marked correct with an answer and no
+  real page (for example only a comma) is refused. In the multi-hop sets an article may be in
+  dev and in test only as a distractor of the test questions; it may support a dev question.
+  No article that supports a test question appears anywhere in dev. A split with no shared
+  article would leave 2WikiMultihopQA dev with 159 of 2,051 questions and MuSiQue dev with 0
+  of 382 (measured), so the plan names this as the one exception.
+- Structure review before 2.3: the folders match the plan (8.2) and no Python file needs to be merged. The multi-hop grouping now reuses linked_groups(); a rebuild gave a byte-identical manifest. docs/README.md and the project overview still described Phase 0 and are corrected. The decision records cover D01 to D22; later decisions stay only in the plan's decision log. Six empty .gitkeep files in folders with files are removed.
+- Tests: 437 unit tests passed on the Mac on phase-2. All 46 sets verify OK. The 2 tests of the
+  model client against a running model server fail on the Mac without that server, the same on
+  the commit before (CI starts the server). The 19 Mac tests and the 4 transformers tests passed
+  on the fixed code.
+
+Open:
+- The set of the group's own documents is built when the documents are available (Q13).
+
+### Exact next step
+
+1. Step 2.3.
+
+## Session 20 November 2026: start of Phase 2 and the evaluation datasets (step 2.1)
+
+- Branch phase-2 made from main (c6eac11) and pushed.
+- Plan (e1c9005): the evaluation saves every question's answer and score with an error label,
+  compares two setups with a paired bootstrap, checks its metrics against the official scorers
+  of the datasets, tests the judge for changing scores, input order and answer length and adds
+  two more test sets (fresh questions over recent public documents and questions over the
+  group's own documents). AT-2.3 now says: scoring the same saved answers twice gives identical
+  numbers and changed answers on a repeated run are measured and reported. The latest version
+  tag row reads v0.1.0 again.
+- Licences read at their sources on 20 November 2026 and recorded in section 13. MuSiQue is
+  CC BY 4.0 (ASM-011 confirmed). SPACE states no licence for its data, so PeerSum (Apache 2.0)
+  replaces it (66626d7, Q4 answered).
+- Dataset downloads (96e6300): configs/eval/datasets.yaml pins 24 files of 10 datasets by
+  address, size and SHA-256. 14 hashes come from Hugging Face. 10 were measured by streaming,
+  because AllenAI, Google Drive and Dropbox publish none. src/mrag/eval_data.py lists,
+  downloads, resumes, checks and unpacks them with the Python standard library only.
+- Found while testing: a dropped connection can end Python's read without an error, so the
+  first draft would have deleted a nearly finished download as a wrong hash. A short file now
+  counts as a cut connection and the next try continues it. 8 deliberate breaks of the
+  protections were each caught by a test.
+- Real checks: a QASPER download from AllenAI and a resumed TAT-DQA file from Google Drive
+  (HTTP 206) in a scratch copy. Then the owner downloaded all 24 files on the Mac and every
+  verify line read OK: 6.56 GB, 11 GB with the unpacked archives.
+- Data cards (docs/09-testing/data-cards.md, commit 2e8b9b6): counts read from the files.
+  Found: the 2WikiMultihopQA and MuSiQue test files have no answers, so their dev sets are the
+  pools. PeerSum's comments carry no dates. OpenReview releases every review and rating under
+  CC BY 4.0. The LongDocURL PDFs come from Common Crawl and keep their owners' copyright.
+- Tests: 367 unit tests and the 2 CI model tests passed in CI (run 44758575470). Verification
+  numbers: eval_data 9f14237998a2, test_eval_data ec7e52a35410.
+
+Notes for later steps:
+- The Mac's own python3 (3.14) has no certificate store. Always run the module through uv.
+- The "trend over time" statistic of 9.2 cannot be tested on PeerSum (no dates).
+- Google Drive and Dropbox addresses can change. The pinned SHA-256 shows any change.
+
+### Exact next step
+
+1. Step 2.2 test sets: measure the time per answer on the Mac first, then propose the sizes.
+   Decide Q6 (Swedish) and who writes the fresh questions.
+
 ## Session 20 November 2026: end of Phase 1 (version 0.1.0)
 
 - All 10 steps of Phase 1 are done and AT-1.1 to AT-1.10 passed.
@@ -720,7 +1050,7 @@ set +a
   `uv run pytest -m mac`
 - Transformers backend tests: `uv run --group demo pytest -m transformers`
 
-### Test results (coding assistant)
+### Test results
 
 | Run | Result |
 |---|---|
@@ -918,7 +1248,7 @@ set +a
 /Volumes/MacbookAPFS/Project/multiagent-ai-lab-local/tools/llama-swap-v268/llama-swap --config configs/llama-swap.yaml --listen 127.0.0.1:8080
 ```
 
-### Test results (coding assistant, through llama-swap from configs/llama-swap.yaml)
+### Test results (through llama-swap from configs/llama-swap.yaml)
 
 | Test | Result |
 |---|---|
@@ -977,7 +1307,7 @@ Step: 0.2 Search database. Status: done.
 
 - Mac and GitHub in sync, all files from the last handover present, uv sync and
   mrag.config work, verification numbers unchanged, the rules file is only in
-  .git/info/exclude and no assistant names are on GitHub.
+  .git/info/exclude and no tool names are on GitHub.
 - Step 0.1 marked done (all its done-when checks passed).
 
 ### What was done
@@ -988,7 +1318,7 @@ Step: 0.2 Search database. Status: done.
 - File check: the SHA-256 of compose.yaml starts with 91e40b0d630d. No Python file
   changed, so the verification numbers are unchanged.
 
-### Test results (owner and coding assistant)
+### Test results (with the owner)
 
 | Test | Result |
 |---|---|
@@ -1034,7 +1364,7 @@ Next session (connect the SSD first, then start Docker Desktop):
 ## Session 30 to 31 October 2026: step 0.1
 
 Step: 0.1 Project setup. Status: done.
-Sub-steps 0.1.1 and 0.1.2 written and tested by the coding assistant, then verified by the owner (output
+Sub-steps 0.1.1 and 0.1.2 written and tested, then verified by the owner (output
 and verification numbers matched). 0.1.3 organization and public repo created by the owner.
 0.1.4 first commits pushed, then the repo was deleted and created again with one fresh commit
 (decision D29). The earlier commits no longer exist on GitHub.
@@ -1045,8 +1375,8 @@ and verification numbers matched). 0.1.3 organization and public repo created by
 | Check | Result |
 |---|---|
 | uv run python -m mrag.config prints the settings | Passed (owner) |
-| Repo on GitHub with no data files | Passed. Checked by the coding assistant through the GitHub API after the repo was created again: 124 files, no .env, no database, nothing from data/private, data/public, scripts/ or .vscode/ |
-| The coding assistant has loaded its local rules file | Passed. Checked at the start of the next session on 31 October 2026 |
+| Repo on GitHub with no data files | Passed. Checked through the GitHub API after the repo was created again: 124 files, no .env, no database, nothing from data/private, data/public, scripts/ or .vscode/ |
+| The local rules file is loaded | Passed. Checked at the start of the next session on 31 October 2026 |
 | Verification numbers match (rule C13) | Passed (owner) |
 
 ### Owner decisions in this session
@@ -1061,13 +1391,13 @@ and verification numbers matched). 0.1.3 organization and public repo created by
 ### Files created
 
 pyproject.toml, uv.lock, .python-version, .gitignore, .env.example, LICENSE (official
-Apache-2.0 text from apache.org), README.md, CHANGELOG.md, a local rules file for the coding assistant (not in Git), docs/HANDOVER.md,
+Apache-2.0 text from apache.org), README.md, CHANGELOG.md, a local rules file (not in Git), docs/HANDOVER.md,
 src/mrag/__init__.py, src/mrag/config.py, src/mrag/db.py, migrations/env.py,
 migrations/script.py.mako and the planned empty folders (configs, data/annotations, results,
 tests/unit, tests/integration, tests/e2e, tests/fixtures, notebooks, demo, migrations/versions).
 data/private and data/public exist only locally.
 
-### Test results (run by the coding assistant on the Mac)
+### Test results (run on the Mac)
 
 | Test | Result |
 |---|---|
@@ -1114,11 +1444,11 @@ Verification numbers (rule C13): src/mrag/__init__.py 3543b4693a36, src/mrag/con
   milestones.md: status and decided items. ADR-005 title fixed (it said Phase 1, the decision says Phase 15).
 - .gitignore also ignores .vscode/ (personal editor settings).
 
-### Repo created again: no assistant names
+### Repo created again: no tool names
 
-- Owner's decision D29 and new rule C15: the coding assistant's rules file and settings stay
-  local (.git/info/exclude, never pushed). Repo files and commit messages name no assistant
-  product. Every such mention in README.md, CHANGELOG.md and docs/ now says "the coding assistant".
+- Owner's decision D29 and new rule C15: the local rules file and tool settings stay
+  local (.git/info/exclude, never pushed). Repo files and commit messages name no development
+  tools.
 - The GitHub repo was deleted and created again with one fresh commit, so the old
   history is gone. Checked: the GitHub API no longer finds the old commits.
 - Owner's rule C16: no "step", "phase" or plan numbers in code comments, config comments or commit

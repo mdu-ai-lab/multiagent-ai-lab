@@ -93,7 +93,7 @@ def completion(content, reasoning=None):
 def test_models_file_is_valid():
     profiles = llm_client.load_models()
     assert profiles["mac"].backend == "openai_server"
-    assert set(profiles["mac"].models) == {"main", "helper", "embedding", "reranker"}
+    assert set(profiles["mac"].models) == {"main", "helper", "embedding", "reranker", "judge"}
     assert profiles["demo"].backend == "transformers"
     assert len(profiles["demo"].models["main"].revision or "") == 40
 
@@ -128,15 +128,15 @@ def test_gpu_profile_is_a_pinned_kaggle_candidate():
     candidates = yaml.safe_load(path.read_text())["candidates"]
     gpu = llm_client.load_models()["gpu"]
     assert gpu.backend == "openai_server"
-    assert set(gpu.models) == {"main"}
-    ref = gpu.models["main"]
-    candidate = candidates[ref.name]
-    assert candidate["platform"] == "kaggle"
-    assert (ref.source, ref.revision, ref.files) == (
-        candidate["source"],
-        candidate["revision"],
-        candidate["files"],
-    )
+    assert set(gpu.models) == {"main", "judge"}
+    for role, ref in gpu.models.items():
+        candidate = candidates[ref.name]
+        assert candidate["platform"] == "kaggle", role
+        assert (ref.source, ref.revision, ref.files) == (
+            candidate["source"],
+            candidate["revision"],
+            candidate["files"],
+        ), role
 
 
 def test_llama_swap_loads_exactly_the_pinned_files():

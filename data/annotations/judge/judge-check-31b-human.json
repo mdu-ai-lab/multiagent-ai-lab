@@ -1,0 +1,288 @@
+{
+  "answers": 20,
+  "correctness": {
+    "mean_difference": 0.05,
+    "pairs": 20,
+    "pass_fail_agreement": 1.0,
+    "pass_fail_interval": [
+      0.8388698745050667,
+      1.0
+    ],
+    "within_near": 1.0
+  },
+  "faithfulness": {
+    "mean_difference": 0.0,
+    "pairs": 7,
+    "pass_fail_agreement": 1.0,
+    "pass_fail_interval": [
+      0.6456611570247934,
+      1.0
+    ],
+    "within_near": 1.0
+  },
+  "judge_runs": {
+    "kaggle-2wiki-plain": {
+      "failed": 0,
+      "invalid": 0,
+      "model": 370,
+      "rule": 30
+    },
+    "kaggle-musique-plain": {
+      "failed": 0,
+      "invalid": 0,
+      "model": 155,
+      "rule": 227
+    },
+    "kaggle-qasper-plain-1": {
+      "failed": 0,
+      "invalid": 0,
+      "model": 85,
+      "rule": 315
+    }
+  },
+  "near": 1,
+  "pass": 7,
+  "rows": [
+    {
+      "id": "musique:2hop__820739_250752:answerable",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 0,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "musique:2hop__647996_551681:answerable",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 0,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "qasper:4d47bef19afd70c10bbceafd1846516546641a2f",
+      "judge": {
+        "correctness": 4,
+        "faithfulness": 10
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 4,
+        "faithfulness": 10
+      }
+    },
+    {
+      "id": "qasper:f8da63df16c4c42093e5778c01a8e7e9b270142e",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": 0
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 0,
+        "faithfulness": 0
+      }
+    },
+    {
+      "id": "qasper:cf874cd9023d901e10aa8664b813d32501e7e4d2",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": 10
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 10,
+        "faithfulness": 10
+      }
+    },
+    {
+      "id": "musique:2hop__289517_139339:answerable",
+      "judge": {
+        "correctness": 1,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 2,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "2wikimultihopqa:b84e31ed088111ebbd6dac1f6bf848b6",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-2wiki-plain",
+      "person": {
+        "correctness": 0,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "2wikimultihopqa:f643bee20bae11ebab90acde48001122",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-2wiki-plain",
+      "person": {
+        "correctness": 0,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "musique:2hop__386236_350892:answerable",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "musique:2hop__53937_92673:answerable",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "2wikimultihopqa:a944870c0bdb11eba7f7acde48001122",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-2wiki-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "2wikimultihopqa:f61dc832089c11ebbd78ac1f6bf848b6",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-2wiki-plain",
+      "person": {
+        "correctness": 0,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "qasper:8ce11515634236165cdb06ba80b9a36a8b9099a2",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": 10
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 10,
+        "faithfulness": 10
+      }
+    },
+    {
+      "id": "musique:2hop__96410_47902:answerable",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "qasper:b1cf5739467ba90059add58d11b73d075a11ec86",
+      "judge": {
+        "correctness": 0,
+        "faithfulness": 0
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 0,
+        "faithfulness": 0
+      }
+    },
+    {
+      "id": "2wikimultihopqa:577638aa0bde11eba7f7acde48001122",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-2wiki-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "qasper:6a14379fee26a39631aebd0e14511ce3756e42ad",
+      "judge": {
+        "correctness": 5,
+        "faithfulness": 0
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 5,
+        "faithfulness": 0
+      }
+    },
+    {
+      "id": "2wikimultihopqa:76708e6a08b211ebbd85ac1f6bf848b6",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-2wiki-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    },
+    {
+      "id": "qasper:1e775cf30784e6b1c2b573294a82e145a3f959bb",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": 10
+      },
+      "judge_run": "kaggle-qasper-plain-1",
+      "person": {
+        "correctness": 10,
+        "faithfulness": 10
+      }
+    },
+    {
+      "id": "musique:4hop1__161810_583746_457883_650651:answerable",
+      "judge": {
+        "correctness": 10,
+        "faithfulness": null
+      },
+      "judge_run": "kaggle-musique-plain",
+      "person": {
+        "correctness": 10,
+        "faithfulness": null
+      }
+    }
+  ],
+  "sample": "answers judged by the model in the calibration runs below"
+}

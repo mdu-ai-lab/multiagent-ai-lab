@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Central entry point for all project documentation |
 | Status | Proposed |
-| Last updated | 2026-11-15 |
+| Last updated | 2026-11-20 |
 | Source of truth | [WORK_PLAN.md](WORK_PLAN.md) v1.10 |
 | Related documents | [WORK_PLAN.md](WORK_PLAN.md) |
 
@@ -14,7 +14,7 @@
 
 A planned local platform where agents and RAG answer questions over files with page citations, search the web on request, summarise, extract JSON, calculate and transcribe audio. Built for the MDU university group. See [project overview](00-project-overview/project-overview.md).
 
-**Important:** only the Phase 0 foundations exist as code (settings, database layer, Alembic, search database, Mac model server config, model client and backup). Every document describes the plan. Requirement status is in the requirement documents.
+**Important:** what exists as code is listed in [WORK_PLAN.md](WORK_PLAN.md) section 1 (current state) and in the step table of section 12. Documents about steps that are not done describe the plan. Requirement status is in the requirement documents.
 
 ## 2. Directory map
 
@@ -57,7 +57,7 @@ A planned local platform where agents and RAG answer questions over files with p
 | 06-api | [api-standards](06-api/api-standards.md), [authentication](06-api/authentication.md), [endpoint-catalog](06-api/endpoint-catalog.md), [error-handling](06-api/error-handling.md), [external-integrations](06-api/external-integrations.md) |
 | 07-security | [authentication-and-authorization](07-security/authentication-and-authorization.md), [data-privacy](07-security/data-privacy.md), [secrets-management](07-security/secrets-management.md), [security-requirements](07-security/security-requirements.md), [threat-model](07-security/threat-model.md) |
 | 08-ui-ux | [screen-specifications](08-ui-ux/screen-specifications.md), [user-flows](08-ui-ux/user-flows.md) |
-| 09-testing | [acceptance-test-cases](09-testing/acceptance-test-cases.md), [performance-testing](09-testing/performance-testing.md), [test-plan](09-testing/test-plan.md), [testing-status](09-testing/testing-status.md), [testing-strategy](09-testing/testing-strategy.md) |
+| 09-testing | [acceptance-test-cases](09-testing/acceptance-test-cases.md), [data-cards](09-testing/data-cards.md), [performance-testing](09-testing/performance-testing.md), [test-plan](09-testing/test-plan.md), [testing-status](09-testing/testing-status.md), [testing-strategy](09-testing/testing-strategy.md) |
 | 10-deployment-and-operations | [backup-and-recovery](10-deployment-and-operations/backup-and-recovery.md), [ci-cd-pipeline](10-deployment-and-operations/ci-cd-pipeline.md), [deployment-guide](10-deployment-and-operations/deployment-guide.md), [environment-configuration](10-deployment-and-operations/environment-configuration.md), [incident-response](10-deployment-and-operations/incident-response.md), [monitoring-and-logging](10-deployment-and-operations/monitoring-and-logging.md) |
 | 11-development-standards | [ai-agent-workflow](11-development-standards/ai-agent-workflow.md), [code-review](11-development-standards/code-review.md), [coding-standards](11-development-standards/coding-standards.md), [definition-of-done](11-development-standards/definition-of-done.md), [git-workflow](11-development-standards/git-workflow.md), [project-structure](11-development-standards/project-structure.md) |
 | 12-project-management | [milestones](12-project-management/milestones.md), [requirements-traceability](12-project-management/requirements-traceability.md), [risk-register](12-project-management/risk-register.md), [roadmap](12-project-management/roadmap.md) |
@@ -65,7 +65,7 @@ A planned local platform where agents and RAG answer questions over files with p
 
 ## 5. Key architectural decisions
 
-Local llama.cpp runtime (ADR-002), LangGraph plus smolagents (ADR-003), Qdrant (ADR-004), SQLite then Postgres (ADR-005), MLflow (ADR-006), CI/CD on GitHub Actions (ADR-007), API-first (ADR-008), GitHub Pages plus ZeroGPU (ADR-009), Kaggle main and Colab backup (ADR-010), GitHub organization (ADR-016), knowledge graph and GraphRAG chosen by test (ADR-017), LinkML ontology (ADR-018), notebooks without audio overviews (ADR-019), verification loop and verification number (ADR-020), coding assistant with a local rules file and HANDOVER.md (ADR-021), names multiagent-ai-lab and mdu-ai-lab (ADR-022).
+Local llama.cpp runtime (ADR-002), LangGraph plus smolagents (ADR-003), Qdrant (ADR-004), SQLite then Postgres (ADR-005), MLflow (ADR-006), CI/CD on GitHub Actions (ADR-007), API-first (ADR-008), GitHub Pages plus ZeroGPU (ADR-009), Kaggle main and Colab backup (ADR-010), GitHub organization (ADR-016), knowledge graph and GraphRAG chosen by test (ADR-017), LinkML ontology (ADR-018), notebooks without audio overviews (ADR-019), verification loop and verification number (ADR-020), approved changes with a local rules file and HANDOVER.md (ADR-021), names multiagent-ai-lab and mdu-ai-lab (ADR-022).
 
 ## 6. Main modules
 
@@ -81,13 +81,12 @@ Ingestion, visual content, retrieval, grounded answers, agents and memory, web s
 
 ## 8. Known implementation gaps
 
-Everything except the Phase 0 foundations.
+Every step that is not marked Done in [WORK_PLAN.md](WORK_PLAN.md) section 12.
 
 ## 9. Security concerns requiring attention
 
 | ID | Concern |
 |---|---|
-| SF-01 | API without login before step 1.10. Recommendation: listen only on the Mac itself |
 | SF-02 | Hidden instructions in files and web pages. Basic rules from 7.6. Full attack tests only in Phase 12 |
 | SF-05 | Private file uploaded to the public demo by mistake |
 | SF-09 | Traces not masked before Phase 12 |
@@ -127,9 +126,9 @@ Full list: [threat model](07-security/threat-model.md).
 | Q1 | Code licence for the repo. Proposal: Apache-2.0. Confirm with the group | Answered 31 October 2026: Apache-2.0 (D23) |
 | Q2 | Should private documents ever be backed up to Drive? Default: no. Option: encrypted with rclone crypt, only if you decide | Answered 2 November 2026: the whole project is backed up (D35) |
 | Q3 | Is your Hugging Face account older than 30 days with a verified email? (needed for the free ZeroGPU Space) | Answered 15 November 2026: the email is verified and the account was created about 20 October 2026, so it is older than 30 days from about 20 November 2026 (D47) |
-| Q4 | SPACE dataset licence (not yet verified). Replace if it blocks use | Step 2.1 |
-| Q5 | SPACE key points: written by hand (default) or LLM-assisted (counts as synthetic, needs your approval) | Step 9.3 |
-| Q6 | Swedish documents in v1 or later | Step 2.2 |
+| Q4 | SPACE dataset licence. Checked 20 November 2026: its GitHub repo states no licence for the data. Replace if it blocks use | Answered 20 November 2026: PeerSum replaces SPACE (section 13) |
+| Q5 | PeerSum key points: written by hand (default) or LLM-assisted (counts as synthetic, needs your approval) | Step 9.3 |
+| Q6 | Swedish documents in v1 or later | Answered 20 November 2026: Swedish is in v1. The Swedish test sets are in section 13. Swedish long documents come from the fresh set and the set of own documents (2.2) |
 | Q8 | Which role "full access" means: Owner (controls the whole organization, including deleting it) or Admin (full control of the repo only) | Answered 31 October 2026: Admin on the repo (D24) |
 | Q9 | Which domain ontology to build first (for example research papers or industrial documents) | Step 9A.1 |
 | Q10 | Add audio overviews (spoken summaries of sources)? This needs a text-to-speech model and changes a non-goal | Before Phase 9B |

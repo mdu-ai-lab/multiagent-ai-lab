@@ -232,21 +232,42 @@ def prepare_llama_cpp(servers: dict[str, Any], work: Path) -> tuple[Path, list[P
     return binary, libraries
 
 
+def find_vllm(name: str, servers: dict[str, Any]) -> tuple[Path, str]:
+    # The vLLM program and its version, which must be the pinned one. The full path, so the
+    # package list is read from the Python next to the program
+    found = shutil.which(name)
+    if found is None:
+        raise GpuSmokeError(f"the vLLM program {name!r} was not found")
+    program = Path(found)
+    version = subprocess.run(
+        [str(program), "--version"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    if version != servers["vllm"]["version"]:
+        raise GpuSmokeError(f"vLLM {version!r} found, {servers['vllm']['version']} pinned")
+    return program, version
+
+
 def server_command(
-    name: str, candidate: dict[str, Any], model: Path, program: Path, port: int
+    name: str,
+    candidate: dict[str, Any],
+    model: Path,
+    program: Path,
+    port: int,
+    context: int = CONTEXT_SIZE,
 ) -> list[str]:
+    # context: the context size of the server. The judge needs more room than the answers
     settings = candidate["settings"]
     common = ["--host", "127.0.0.1", "--port", str(port)]
     if candidate["server"] == "llama_cpp":
         # Every layer on the GPUs. With 2 GPUs llama.cpp splits the layers between them
         return [
             str(program), "--model", str(model), "--alias", name, *common,
-            "--ctx-size", str(CONTEXT_SIZE), "--n-gpu-layers", "all", "--offline",
+            "--ctx-size", str(context), "--n-gpu-layers", "all", "--offline",
         ]  # fmt: skip
     command = [
         str(program), "serve", str(model), "--served-model-name", name, *common,
         "--dtype", settings["dtype"], "--tensor-parallel-size", str(settings["gpus"]),
-        "--max-model-len", str(CONTEXT_SIZE), "--max-num-seqs", str(settings["max_num_seqs"]),
+        "--max-model-len", str(context), "--max-num-seqs", str(settings["max_num_seqs"]),
     ]  # fmt: skip
     if "quantization" in settings:
         command += ["--quantization", settings["quantization"]]
@@ -429,7 +450,10 @@ def export_bundle(run_id: str, bundles: Path) -> Path:
             key: value for key, value in run.data.tags.items() if not key.startswith("mlflow.")
         },
     }
-    (folder / "bundle.json").write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n")
+    # Written last and moved in place in one go, so a stop never leaves a half bundle.json
+    part = folder / "bundle.json.part"
+    part.write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n")
+    os.replace(part, folder / "bundle.json")
     return folder
 
 
@@ -472,18 +496,7 @@ def main() -> int:
         )
         server_version = servers["llama_cpp"]["release"]
     else:
-        # The full path, so the package list is read from the Python next to the program
-        found = shutil.which(args.vllm)
-        if found is None:
-            raise GpuSmokeError(f"the vLLM program {args.vllm!r} was not found")
-        program = Path(found)
-        server_version = subprocess.run(
-            [str(program), "--version"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        if server_version != servers["vllm"]["version"]:
-            raise GpuSmokeError(
-                f"vLLM {server_version!r} found, {servers['vllm']['version']} pinned"
-            )
+        program, server_version = find_vllm(args.vllm, servers)
     download_s = time.perf_counter() - download_start
 
     log = work / f"server_{args.candidate}.log"
