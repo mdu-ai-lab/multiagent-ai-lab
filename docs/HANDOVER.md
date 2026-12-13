@@ -2,6 +2,61 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 9 to 13 December 2026: judge (step 2.5)
+
+- Judge (7bad8f4): judge.py with the scoring guide configs/prompts/judge_system.txt, Gemma 4
+  12B on the Mac through llama-swap, the commands run, compare, sheet and agreement (D53).
+  --purpose calibration tests the judge itself and --purpose final judges runs for results.
+  Every judge run of this step used calibration.
+- Rule for answers to a question without an answer (735a196): an answer that the route
+  reports as not a refusal to a question whose only reference is NO ANSWER EXPECTED and that
+  has no sources scores 0 for correctness without asking the model, as the guide says.
+- Judge job on Kaggle (2ab0125): ops/gpu_judge.py with notebooks/kaggle_judge.ipynb and
+  Gemma 4 31B on llama.cpp b11960. An outside review found 2 problems in the draft: a
+  restored judge run was not checked against the hash of its answers and the importer wrote
+  to MLflow before it checked for a name taken on the Mac. Both are fixed and each has a test.
+- Notebook inputs (b32da74): both Kaggle notebooks read /kaggle/input by default. The pilot
+  first failed because Kaggle mounts a dataset under /kaggle/input/datasets/<owner>/<name>.
+- Pilot (31B, QASPER, first 100 answers): 21 model judgments, 0 invalid, 0 failed, 9.4 s per
+  judgment, 155 s to load, 10,775 and 11,133 MiB of GPU memory after loading.
+- Kaggle batch (31B, commit b32da74, 6 judge runs, 816 model judgments, 0 invalid, 0 failed,
+  1 hour 34 minutes): the results and the three reliability tests are in D53. Bundles and logs
+  are on the SSD in .scratch/kaggle/batch-output and imported into MLflow on the Mac.
+- Check of the Mac's 12B judge on Kaggle: branch judge-12b-check (74aece4) changes only the
+  judge of the gpu profile in configs/models.yaml to the same 12B file as the Mac's. It is never
+  merged and is kept so the recorded commit stays reachable. One judge run on QASPER: 85 model
+  judgments, 0 invalid, 0 failed, 4.0 s per judgment. The notebook log covers 10 minutes 10
+  seconds: the server was ready after 80 s (4,253 and 4,665 MiB of GPU memory) and the
+  judging took 5 minutes 40 seconds. Results in D53. judge compare refuses two runs with
+  another profile or judge model, so the common model-scored answers were compared with a
+  separate read-only script that is not in the repo.
+- CI of judge-12b-check was red only in the pip-audit step: 4 advisories for orjson 3.13.0
+  (PYSEC-2026-4403 to 4406, published 10 December 2026, no fixed version yet). orjson comes
+  with gradio in the demo group and with the vLLM server environment. The unit tests were
+  skipped in CI. On the Mac a copy of b32da74 with the same change passed 705 tests. The one
+  failure needs a .git folder, which the copy did not have. The judge notebook installs
+  without the demo group and its log showed that orjson was not in the job's environment
+  before the model loaded. The audit is unchanged.
+- Blind sheets (in data/annotations-local/judge/, on the Mac only): judge-check-31b (20
+  answers: 7 QASPER, 7 MuSiQue and 6 2WikiMultihopQA) was filled by a separate automated
+  review, not a person. Its comparison is labelled as such and kept in
+  data/annotations-local/judge/automated-review/. judge-check-31b-human has 20 other answers
+  from the same runs with no answer of the first sheet. The owner scored it independently,
+  before looking at the comparison scores.
+- Agreement with a person (uv run python -m mrag.judge agreement judge-check-31b-human,
+  result in data/annotations/judge/judge-check-31b-human.json): pass or fail agreed on 20 of
+  20 correctness and 7 of 7 faithfulness scores. Details in D53.
+- Tests: 706 passed on the Mac on b32da74. CI was green on b32da74.
+
+Open:
+- orjson 3.13.0 keeps pip-audit red on every push until a fixed version is out.
+- The source order and length tests ran once on QASPER only.
+
+### Exact next step
+
+1. End of Phase 2: the done and not-done table of the phase, the merge of phase-2 into main
+   and the version tag. Then the owner decides when Phase 3 starts.
+
 ## Session 6 to 8 December 2026: baselines (step 2.4)
 
 - Route without documents (83d6842): the route no_documents in eval_run.py with the prompt
@@ -66,7 +121,7 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   8 December. CI was green on 07c66d8 (unit tests and the 2 CI model tests). The other 19 Mac
   tests and the 4 transformers tests were not run again in this step.
 - An untracked mlruns/ folder in the repo was written by the unit test of the import before
-  3627129. It is left in place.
+  3627129. It was no longer in the repo folder on 13 December 2026.
 
 Open:
 - The MKQA and ScandiQA test sets have no baseline: their files stay on the Mac (data cards)

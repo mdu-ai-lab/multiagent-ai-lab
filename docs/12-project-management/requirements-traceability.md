@@ -72,7 +72,7 @@ Components, entities and APIs per requirement are listed in each module document
 | FR-OPS-005 | [delivery-and-operations](../03-functional-modules/delivery-and-operations.md) | AT-13.4 | Not implemented |
 | FR-EVAL-001 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.3 | Not implemented |
 | FR-EVAL-002 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.4 | Not implemented |
-| FR-EVAL-003 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.5 | Not implemented |
+| FR-EVAL-003 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.5 | Implemented (src/mrag/judge.py, ops/gpu_judge.py) |
 | FR-ADM-001 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-12.4 | Not implemented |
 | FR-ADM-002 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.10 | Implemented (src/mrag/auth.py, src/mrag/admin.py) |
 

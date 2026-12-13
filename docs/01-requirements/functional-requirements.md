@@ -72,6 +72,6 @@ All requirements come from WORK_PLAN.md v1.10. They are proposed until the group
 | FR-OPS-005 | Local monitoring view of latency, errors, fallbacks and low-rated answers | 13.4 | Not implemented |
 | FR-EVAL-001 | Evaluation scripts with metrics per route, logged to MLflow | 2.3 | Not implemented |
 | FR-EVAL-002 | Closed-book baselines per profile | 2.4 | Not implemented |
-| FR-EVAL-003 | Judge model with a frozen scoring guide and a human check | 2.5 | Not implemented |
+| FR-EVAL-003 | Judge model with a frozen scoring guide and a human check | 2.5 | Implemented (src/mrag/judge.py, ops/gpu_judge.py) |
 | FR-ADM-001 | Users and collections stored in the database. Each user sees only their collections. How collections are created and shared: REQUIRES CONFIRMATION | 12.4 | Not implemented |
 | FR-ADM-002 | Sign-up, login, sessions, the roles member and admin and an admin panel to manage users | 1.10 | Implemented (src/mrag/auth.py, src/mrag/admin.py) |
