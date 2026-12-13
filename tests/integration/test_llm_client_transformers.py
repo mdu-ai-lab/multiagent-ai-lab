@@ -2,6 +2,9 @@
 # downloaded once into HF_HOME). Needs the demo dependency group:
 #   uv run --group demo pytest -m transformers
 
+import threading
+import time
+
 import pytest
 
 from mrag.config import get_settings
@@ -32,6 +35,24 @@ def test_text_chat(client):
 
 def test_chat_stream(client):
     assert "Stockholm" in "".join(client.chat_stream(QUESTION, max_tokens=60))
+
+
+def generating():
+    return [thread for thread in threading.enumerate() if thread.name.endswith("(generate)")]
+
+
+def test_closing_the_stream_stops_the_generation(client):
+    # Asked for a long text and closed after the first piece, the model must stop within
+    # seconds instead of writing all 2,000 tokens in the background
+    long_text = [{"role": "user", "content": "Write a long story about the sea."}]
+    stream = client.chat_stream(long_text, max_tokens=2000)
+    assert next(stream)
+    assert generating()
+    stream.close()
+    deadline = time.monotonic() + 10
+    while generating() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert not generating()
 
 
 def test_image_chat(client, red_blue_png):

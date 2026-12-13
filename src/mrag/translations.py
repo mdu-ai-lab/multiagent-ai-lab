@@ -186,6 +186,7 @@ TEXT: dict[str, dict[str, str]] = {
         # Server messages
         "err_guest_limit": "You have used all {n} free messages. Log in or sign up to continue.",
         "err_chat_not_found": "Chat not found.",
+        "err_chat_busy": "This chat is still answering. Wait until the answer is finished.",
         "err_email_taken": "An account with this email already exists.",
         "err_login_failed": "Email or password is incorrect.",
         # Login and sign-up pages
@@ -499,6 +500,7 @@ TEXT: dict[str, dict[str, str]] = {
         "whats_new": "Nyheter",
         "err_guest_limit": "Du har använt alla {n} gratis meddelanden. Logga in eller registrera dig för att fortsätta.",
         "err_chat_not_found": "Chatten hittades inte.",
+        "err_chat_busy": "Chatten svarar fortfarande. Vänta tills svaret är klart.",
         "err_email_taken": "Det finns redan ett konto med den här e-postadressen.",
         "err_login_failed": "Fel e-postadress eller lösenord.",
         "auth_pitch": "Få full åtkomst med ett gratis konto",

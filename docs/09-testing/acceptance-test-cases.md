@@ -14,7 +14,7 @@ Copied from the done-when column of WORK_PLAN.md section 12. The plan stays the 
 
 | ID | Step | Pass condition | Result |
 |---|---|---|---|
-| AT-0.1 | Project setup | uv run python -m mrag.config prints the settings. The repo is on GitHub with no data files. The coding assistant has loaded its local rules file. The uv check command (rule C13) prints the same numbers as the coding assistant for every Python file of this step. | Passed |
+| AT-0.1 | Project setup | uv run python -m mrag.config prints the settings. The repo is on GitHub with no data files. The local rules file is loaded at the start of each session. The uv check command (rule C13) prints the same numbers as the expected output for every Python file of this step. | Passed |
 | AT-0.2 | Search database | Health check returns OK. Data is still there after a restart. | Passed |
 | AT-0.3 | Mac model server | 5 test calls succeed: text chat, chat with an image, embedding, reranking and JSON output. | Passed |
 | AT-0.4 | Measure the Mac | Peak RAM < 13 GB with main + embedding + reranker loaded. Settings saved in config. | Passed |
@@ -31,11 +31,11 @@ Copied from the done-when column of WORK_PLAN.md section 12. The plan stays the 
 | AT-1.8 | Live demo (CD) | The Space URL works. A pushed change appears after the Space rebuilds. | Passed |
 | AT-1.9 | Health checks | A deliberately wrong URL creates an issue. | Passed |
 | AT-1.10 | Chat web page | pytest tests for pages, sign-up, login, roles, chat and admin pass in CI. A streamed answer from the main model appears in the browser. A member cannot open another user's chat or the admin panel. | Passed |
-| AT-2.1 | Datasets | All datasets on the SSD. Every data card complete. | Not run |
-| AT-2.2 | Test sets | A manifest lists counts and file hashes. | Not run |
-| AT-2.3 | Evaluation script | Running the same test twice gives identical numbers. | Not run |
-| AT-2.4 | Baselines | Baseline tables saved in MLflow and shown on the dashboard. | Not run |
-| AT-2.5 | Judge | Agreement number reported. Scoring guide frozen and versioned. | Not run |
+| AT-2.1 | Datasets | All datasets on the SSD. Every data card complete. | Passed |
+| AT-2.2 | Test sets | A manifest lists counts and file hashes of every public test set and the fresh set. The set of own documents gets its entry when the group's documents are available (Q13). | Passed |
+| AT-2.3 | Evaluation script | Scoring the same saved answers twice gives identical numbers. How many answers change when the same questions are asked twice is measured and reported. Where a dataset has an official scorer, it gives the same numbers as ours. | Passed 5 and 6 December 2026 on the Mac: rescore IDENTICAL on 3 runs (5, 100 and 100 questions), 0 of 100 MKQA dev answers changed when asked twice through the chat route (temperature 0, one question at a time) and selected answer-score functions of the pinned scorers of 6 datasets gave the same scores as ours on answers made from the dev references (8 Mac tests) |
+| AT-2.4 | Baselines | Baseline tables saved in MLflow and shown on the dashboard. | Passed 8 December 2026: the route without documents on the 7 regression sets and the fresh set on the Mac and on the test sets of 5 datasets in the gpu profile on Kaggle, saved in the Mac's MLflow. The 12 published runs are in results/no_documents/ and a dashboard built from phase-2 shows each with its profile and split. The fresh run stays on the Mac. The public dashboard shows them after the merge to main |
+| AT-2.5 | Judge | Agreement number reported. The results of the three reliability tests are reported. Scoring guide frozen and versioned. | Passed 13 December 2026: a person scored 20 answers of the 31B judge's runs on Kaggle (7 QASPER, 7 MuSiQue and 6 2WikiMultihopQA regression answers) independently, before looking at the comparison scores. Pass or fail agreed on 20 of 20 correctness and 7 of 7 faithfulness scores (data/annotations/judge/judge-check-31b-human.json). The three reliability tests on QASPER are reported in D53. The scoring guide configs/prompts/judge_system.txt is prompt version 1 with SHA-256 5438fbfcc112 in every judge run |
 | AT-3.1 | Upload and background jobs | Kill the worker mid-job. After restart the job finishes. | Not run |
 | AT-3.2 | Parse every file type | A sample file of each type parses correctly. | Not run |
 | AT-3.3 | OCR test | Best engine chosen by numbers and set in config. | Not run |

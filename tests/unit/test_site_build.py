@@ -3,6 +3,7 @@
 
 import json
 import re
+import tomllib
 
 import pytest
 
@@ -52,6 +53,16 @@ def test_the_real_state_diagram_and_changelog_are_read():
     assert any(release.sections.get("Added") for release in releases)
 
 
+def test_the_package_version_is_the_newest_release():
+    # The app shows the package version, so a release must raise it before its tag. The
+    # newest version in the changelog, the plan's latest tag and pyproject.toml must agree
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text())["project"]
+    titles = [release.title for release in site_build.read_changelog(CHANGELOG)]
+    newest = next(re.match(r"\[(\d+\.\d+\.\d+)\]", t) for t in titles if t != "[Unreleased]")
+    assert project["version"] == newest.group(1)
+    assert site_build.read_state(PLAN)["Latest version tag"] == f"v{project['version']}"
+
+
 def test_results_are_grouped_and_ordered(tmp_path):
     write_result(tmp_path, "qa", "b2", "2026-11-02T10:00:00+00:00", {"f1": 0.6})
     write_result(tmp_path, "qa", "a1", "2026-11-01T10:00:00+00:00", {"f1": 0.5})
@@ -62,6 +73,16 @@ def test_results_are_grouped_and_ordered(tmp_path):
     assert mac.latest["metrics"] == {"f1": 0.6}
     assert mac.trend("f1") == [0.5, 0.6]
     assert len(gpu.runs) == 1
+
+
+def test_the_split_of_an_evaluation_run_is_shown(tmp_path):
+    write_result(tmp_path, "no_documents", "a1", "2026-12-06T10:00:00+00:00", {"f1": 0.2})
+    path = tmp_path / "no_documents" / "2026-12-06_a1.json"
+    run = json.loads(path.read_text())
+    run["params"]["eval.split"] = "regression"
+    path.write_text(json.dumps(run))
+    [series] = site_build.read_results(tmp_path)
+    assert series.datasets == "qasper regression abc123"
 
 
 def test_trend_points():

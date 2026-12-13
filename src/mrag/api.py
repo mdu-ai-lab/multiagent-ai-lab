@@ -246,7 +246,11 @@ async def chat(
         if owner.session_id is not None and browser is not None:
             service.count_guest_message(s, browser)
         started = service.start_turn(s, owner, body.chat_id, body.message)
-        s.commit()
+        try:
+            s.commit()
+        except Exception:
+            service.ANSWERING.release(started[0])
+            raise
         return started
 
     try:
@@ -255,7 +259,13 @@ async def chat(
         raise HTTPException(404, "chat_not_found") from None
     except service.GuestLimitReached:
         raise HTTPException(403, "guest_limit") from None
-    events = service.chat(body.message, history)
+    except service.ChatBusy:
+        raise HTTPException(409, "chat_busy") from None
+    try:
+        events = service.chat(body.message, history)
+    except Exception:
+        service.ANSWERING.release(chat_id)
+        raise
 
     async def stream() -> AsyncIterator[bytes]:
         pieces: list[str] = []

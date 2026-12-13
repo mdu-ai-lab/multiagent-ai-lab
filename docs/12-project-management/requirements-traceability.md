@@ -72,7 +72,7 @@ Components, entities and APIs per requirement are listed in each module document
 | FR-OPS-005 | [delivery-and-operations](../03-functional-modules/delivery-and-operations.md) | AT-13.4 | Not implemented |
 | FR-EVAL-001 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.3 | Not implemented |
 | FR-EVAL-002 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.4 | Not implemented |
-| FR-EVAL-003 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.5 | Not implemented |
+| FR-EVAL-003 | [evaluation](../03-functional-modules/evaluation.md) | AT-2.5 | Implemented (src/mrag/judge.py, ops/gpu_judge.py) |
 | FR-ADM-001 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-12.4 | Not implemented |
 | FR-ADM-002 | [api-ui-mcp](../03-functional-modules/api-ui-mcp.md) | AT-1.10 | Implemented (src/mrag/auth.py, src/mrag/admin.py) |
 
@@ -89,7 +89,7 @@ Components, entities and APIs per requirement are listed in each module document
 | R7 | Zero cost for development, hosting, deployment and API. No paid tiers. No trials treated as free | Sections 5 and 7, rule Z | Planned |
 | R8 | Free open-weight Hugging Face models | Section 9 | Planned |
 | R9 | Private documents never leave the Mac | Sections 5 and 6, steps 8.4, 12.x | Planned |
-| R10 | Real public datasets. No synthetic data unless you agree | 2.1, 9.3 | Planned |
+| R10 | Real public datasets. No synthetic data unless you agree | 2.1, 9.3 | Partly done (real public datasets downloaded and pinned in 2.1) |
 | R11 | Every technology has a real purpose | Section 9 (why column) | Planned |
 | R12 | Project on the external 2 TB SSD | Section 6.3 | Done |
 | R13 | Full backup of the project on the SSD to Google Drive, restorable to another laptop or SSD | Section 6.4, step 0.6 | Done |
@@ -104,7 +104,7 @@ Components, entities and APIs per requirement are listed in each module document
 | R22 | Future company use (on-prem, audit trail, versioned releases) | Phase 15 | Planned |
 | R23 | A self-contained handover | Sections 1 and 15 | Planned |
 | R24 | Easy English, step by step, why for each step | Rule C1 | Planned |
-| R25 | Coding rules (flat modules, file creation by the coding assistant after approval, hashes, full commands, Git one per line, expected output, human style, no comma before and/or/but) | Section 5.2 | Planned |
+| R25 | Coding rules (flat modules, file changes only after approval, hashes, full commands, Git one per line, expected output, human style, no comma before and/or/but) | Section 5.2 | Planned |
 | R26 | One phase at a time with checks and permission. Done/not-done table after each phase. What to do next after each step | Rule P | Planned |
 | R27 | Copy-pasteable plan | This file | Done |
 | R28 | Repo owned by a GitHub organization from the start | Step 0.1, step 1.1 | Done (organization repo, protected main branch and pull request workflow) |

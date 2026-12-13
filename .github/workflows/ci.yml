@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
           enable-cache: true
@@ -63,7 +63,14 @@ jobs:
           uv export --all-groups --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/platform.txt"
           uv export --project ops/mlflow-server --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/mlflow-server.txt"
           uv export --project ops/vllm-server --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/vllm-server.txt"
-          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/platform.txt"
+          # orjson 3.13.0 has four advisories and no release fixes them yet: PYSEC-2026-4403,
+          # PYSEC-2026-4404, PYSEC-2026-4405 and PYSEC-2026-4406. The platform gets orjson only
+          # through gradio for the demo, the vLLM environment only through vLLM. The owner
+          # accepted this risk for the public demo until a fixed orjson is released, so these
+          # four are accepted on the platform and vLLM lines below.
+          # tests/unit/test_gpu_candidates.py fails as soon as a lock holds an orjson newer than
+          # 3.13.0, so the exception must then be removed
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/platform.txt" --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
           uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/mlflow-server.txt"
           # vLLM 0.33.0 requires setuptools below 81, so its lock holds setuptools 80.10.2.
           # Three advisories for it are accepted here and only here, because they cannot affect
@@ -72,7 +79,7 @@ jobs:
           # environment runs on Linux, uv installs it from ready-made wheels and it makes no
           # source packages. tests/unit/test_gpu_candidates.py fails as soon as the lock has a
           # setuptools that fixes one of them, so that exception must then be removed
-          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/vllm-server.txt" --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-h35f-9h28-mq5c --ignore-vuln GHSA-xmj3-9gf7-h52w
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/vllm-server.txt" --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-h35f-9h28-mq5c --ignore-vuln GHSA-xmj3-9gf7-h52w --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
       - name: Unit tests
         run: uv run pytest -q
@@ -103,7 +110,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
           enable-cache: true

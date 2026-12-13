@@ -190,16 +190,21 @@ def qdrant_snapshot(url: str, out_file: Path) -> dict:
     info = http_json(f"{url}/snapshots", method="POST")["result"]
     name = info["name"]
     try:
-        with (
-            urllib.request.urlopen(f"{url}/snapshots/{name}", timeout=600) as resp,
-            open(out_file, "wb") as fh,
-        ):
-            shutil.copyfileobj(resp, fh)
-    finally:
-        http_json(f"{url}/snapshots/{name}", method="DELETE")
-    digest = sha256_file(out_file)
-    if info.get("checksum") and info["checksum"] != digest:
-        raise BackupError(f"Qdrant snapshot checksum differs: {info['checksum']} vs {digest}")
+        try:
+            with (
+                urllib.request.urlopen(f"{url}/snapshots/{name}", timeout=600) as resp,
+                open(out_file, "wb") as fh,
+            ):
+                shutil.copyfileobj(resp, fh)
+        finally:
+            http_json(f"{url}/snapshots/{name}", method="DELETE")
+        digest = sha256_file(out_file)
+        if info.get("checksum") and info["checksum"] != digest:
+            raise BackupError(f"Qdrant snapshot checksum differs: {info['checksum']} vs {digest}")
+    except Exception:
+        # A partial or wrong snapshot must never be uploaded over the last good one on Drive
+        out_file.unlink(missing_ok=True)
+        raise
     out_file.with_name(out_file.name + ".sha256").write_text(f"{digest}  {out_file.name}\n")
     return {"status": "ok", "name": name, "bytes": out_file.stat().st_size, "sha256": digest}
 
@@ -226,14 +231,20 @@ def sqlite_copy(database_url: str, out_file: Path) -> dict:
     if not src_path.exists():
         return {"status": "skipped", "reason": f"{src_path} does not exist yet"}
     src = sqlite3.connect(f"{src_path.resolve().as_uri()}?mode=ro", uri=True)
-    dst = sqlite3.connect(out_file)
     try:
-        src.backup(dst)
+        dst = sqlite3.connect(out_file)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+        if not integrity_ok(out_file):
+            raise BackupError(f"SQLite copy of {src_path} failed the integrity check")
+    except Exception:
+        # A failed copy must never be uploaded over the last good one on Drive
+        out_file.unlink(missing_ok=True)
+        raise
     finally:
         src.close()
-        dst.close()
-    if not integrity_ok(out_file):
-        raise BackupError(f"SQLite copy of {src_path} failed the integrity check")
     return {"status": "ok", "source": str(src_path), "bytes": out_file.stat().st_size}
 
 
@@ -468,6 +479,16 @@ def restore_qdrant(snapshot_dir: Path, live_url: str) -> dict:
         subprocess.run(["docker", "stop", RESTORE_CONTAINER], capture_output=True, check=False)
 
 
+def copy_on_drive(copy: Path, source: Path | None) -> tuple[bool | None, str]:
+    # A database copy missing on Drive fails the test when the database exists on this Mac.
+    # Without the database there is nothing to copy, so the check cannot run
+    if copy.exists():
+        return True, "found"
+    if source is not None and source.exists():
+        return False, f"missing although {source} exists"
+    return None, "no database on this Mac"
+
+
 def restore_test(full: bool) -> int:
     started = time.time()
     stamp = run_stamp(datetime.now())
@@ -528,6 +549,12 @@ def restore_test(full: bool) -> int:
             record("Qdrant starts from the snapshot", ok, result)
         else:
             record("Qdrant snapshot on Drive", False, "not found")
+        copies = (
+            ("SQLite copy on Drive", snaps / DB_FILE, sqlite_path(settings.database_url)),
+            ("MLflow copy on Drive", snaps / MLFLOW_FILE, MLFLOW_DB),
+        )
+        for label, copy, source in copies:
+            record(label, *copy_on_drive(copy, source))
         dbfile = snaps / DB_FILE
         if dbfile.exists():
             record("SQLite copy integrity", integrity_ok(dbfile))

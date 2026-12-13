@@ -5,6 +5,79 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+### Security
+
+- orjson 3.13.0 has four advisories with no fixed release yet (PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405 and PYSEC-2026-4406). orjson comes only through gradio for the demo and through vLLM for the vLLM server. The owner accepted the risk for the public demo until a fix is released. CI accepts these four on the platform and vLLM audits only. A test fails as soon as a lock holds an orjson newer than 3.13.0, so the exception is then removed.
+
+### Added
+
+- uv run python -m mrag.judge scores the saved answers of an evaluation run for correctness and faithfulness from 0 to 10 by the scoring guide configs/prompts/judge_system.txt. Gemma 4 12B is the judge on the Mac and Gemma 4 31B in the gpu profile. A refusal and an answer that the route reports as not a refusal to a question whose only reference is NO ANSWER EXPECTED and that has no sources are scored by the guide's rules without the model. --purpose calibration (the default) tests the judge itself and refuses test splits and the sets that stay on this computer. --purpose final judges runs for results on any split and judges a set that stays on this computer only in the mac profile with its MLflow and model server on this Mac. Each judge run is bound to the answers it judged. compare shows how far the scores of the same answers moved between two judge runs. sheet makes a blind check sheet without the judge's scores and agreement compares the scores on a filled sheet with the judge's.
+- ops/gpu_judge.py with notebooks/kaggle_judge.ipynb runs the judge in the gpu profile on Kaggle with llama.cpp on calibration runs only. It starts the judge's server once, judges each run and writes one result bundle per judge run. A saved judge run counts as finished only for the same answers. The importer tells judge runs apart by their own key, refuses a name that is taken on the Mac before anything goes to MLflow and writes the judge run's folder for compare and sheet.
+- Judge results: the 31B judge on the regression sets of QASPER, MuSiQue and 2WikiMultihopQA, its three reliability tests on QASPER and a check of the Mac's 12B judge on Kaggle, recorded in the plan (D53).
+- Baselines without documents: the scores of the main model on the regression sets of MKQA, 2WikiMultihopQA, MuSiQue, QASPER, ScandiQA, LongDocURL and TAT-DQA on the Mac and on the test sets of MuSiQue, QASPER, LongDocURL, TAT-DQA and 2WikiMultihopQA in the gpu profile on Kaggle, shown on the dashboard with their profile and split.
+- ops/gpu_eval.py with notebooks/kaggle_eval.ipynb runs the evaluation runner in the gpu profile on Kaggle. It starts the vLLM server once, asks each set's questions through eval_run and writes one result bundle per run. It finds each set file by its SHA-256, checks every saved run against its set file and code before the server starts, continues a stopped job in the same session or in a new one from the saved output of the earlier session and names the machines that answered. A pilot asks only regression questions and is never published.
+- The route no_documents of the evaluation runner: the main model answers from its own knowledge with a short-answer prompt and replies NO ANSWER when it does not know. Only that exact text counts as a refusal, so the route's refusal scores are logged with the finished and failed questions without an answer.
+- uv run python -m mrag.eval_run runs a route on a test set. It gives the route only the question, saves every answer at once so a stopped run continues, scores the saved answers and logs the scores, cost, time and memory to MLflow. A run with --limit or on the fresh set is never published and refusal scores are logged only for a route that reports its refusals. rescore scores the saved answers again and checks that every number is the same. compare gives the difference of two runs on the same questions with a paired bootstrap and the number of changed answers.
+- The evaluation metrics for answers, search, grounding, extraction, calculations, refusal and speech with a paired bootstrap. Where a dataset has an official scorer its rules are followed. A Mac test checks the answer scores against selected functions of the pinned scorers of QASPER, MuSiQue, 2WikiMultihopQA, MKQA, TAT-DQA and LongDocURL on answers made from the dev references.
+- uv run python -m mrag.eval_sets build-fresh builds the fresh test set: questions over recent public documents that stay on this computer. Only rows marked correct are used, every document must match its SHA-256 and only the counts and hash go into the manifest. A rebuild of the public sets keeps this entry.
+- uv run python -m mrag.eval_sets build turns the 15 datasets into dev, test and regression sets in one format, with a manifest of their counts and SHA-256 in configs/eval/testsets.json. A rebuild gives byte-identical files.
+- The official dev splits of LibriSpeech, AMI and the Swedish part of FLEURS join the evaluation list, so their test sets stay whole.
+- Five Swedish datasets join the evaluation list: ScandiQA, Belebele, MKQA, SweFAQ and the Swedish part of FLEURS, each pinned by its size and SHA-256.
+- Docs: a data card for each evaluation dataset with its source, licence, size, content, use and limits.
+- uv run python -m mrag.eval_data downloads the public evaluation datasets listed in configs/eval/datasets.yaml into data/public/. Every file is checked against its pinned size and SHA-256, a cut download continues where it stopped and archives are unpacked only inside their own folder.
+
+### Changed
+
+- Both Kaggle notebooks read their inputs from /kaggle/input by default. The jobs find the set files by SHA-256 and the evaluation runs by folder name in any added dataset.
+- Plan: the baselines without documents run on the sets with a short text answer: the regression sets and the fresh set on the Mac and the test sets of 2WikiMultihopQA, MuSiQue, QASPER, LongDocURL and TAT-DQA in the gpu profile. The MKQA and ScandiQA test sets stay on the Mac. Belebele, SweFAQ, CORD, the speech sets, GovReport and PeerSum are left out.
+- An answer to a question without an answer gets the label answer instead of refusal. Made-up claim is kept for a claim that no source supports.
+- The dashboard shows the split of an evaluation run, so a regression score is never read as a test score.
+- The result import skips a bundle of an evaluation it already has with the same answers and refuses a bundle of the same evaluation with other answers or a second evaluation with the same name and code. The GPU smoke test uses only the pinned vLLM version and writes bundle.json in one move.
+- Docs: the MKQA data card says that its test sets are rebuilt on the Mac and never published, as for ScandiQA. The test status lists the current 649 tests.
+- The 2WikiMultihopQA references include the other names of each answer and MKQA reads its references the way its official scorer does: a question that needs a long answer now expects no answer, so 667 dev and 2,575 test questions expect no answer (344 and 1,375 before). The builder version is 4.
+- Updates: filelock 4.3.2 in the platform and vLLM server locks.
+- The fresh set is built: 219 questions over 20 recent public documents, checked in two separate reviews against their source pages. One drafted question is left out because a figure gives part of its answer.
+- The question groups of the multi-hop test sets are built with the same grouping function as the other sets. Every test set file is unchanged.
+- Docs: the documentation index and the project overview point to the current state in the plan instead of describing Phase 0. New decisions are recorded only in the plan's decision log. Six empty marker files in folders that hold files are removed.
+- Plan: the drafted fresh questions are used only when marked correct (R10, D50). The set of own documents is built when the group's documents are available (Q13) and AT-2.2 requires the public sets and the fresh set. The evaluation gives a model only the question and its document, image or audio. The baselines without documents leave out the receipt and speech sets, which need their image or audio.
+- The MKQA, TAT-DQA and PeerSum test sets no longer share questions, reports or papers with their dev sets: a MKQA question also in ScandiQA takes the side of its ScandiQA article and questions with the same text stay together, TAT-DQA leaves out dev pages from reports in the official test set and PeerSum leaves out a val paper with the title of a test paper, also when its abstract was revised. The builder version is 3.
+- Docs: the rules, decisions and handover describe the working method without naming development tools. The test status lists the current 462 tests.
+- The 2WikiMultihopQA and MuSiQue test sets are split by groups of questions that share a supporting Wikipedia article, so no article that answers a test question is seen in dev. MuSiQue evidence names the paragraph number. The fresh set builder stops when no row is marked correct.
+- Plan: the test sets keep the official splits where dev and test share no document and are otherwise split by document with a fixed hash. A regression set of up to 400 dev questions per dataset serves the checks after each change.
+- Plan and docs: Swedish is evaluated in v1 (Q6). The MKQA data licence is CC BY-SA 3.0 as its authors state.
+- Plan and docs: PeerSum (Apache 2.0) replaces SPACE as the review summary dataset, because SPACE states no licence for its data.
+- Plan: the evaluation saves the answer and score of every question with an error label, compares two setups on the same questions and checks its metrics against the official scorers of the datasets.
+- Plan: the judge gets three reliability tests. Two more test sets are planned: fresh questions over recent public documents and questions over the group's own documents.
+- Plan and docs: the licences of the evaluation datasets are recorded as read at their sources on 20 November 2026. MuSiQue is CC BY 4.0. SPACE states no licence for its data.
+- Plan: the latest version tag now reads v0.1.1, also on the dashboard.
+- Updates: fastapi 0.165.0, markdown-it-py 4.3.0, openai 3.60.0, pydantic-settings 2.16.3, PyYAML 6.0.4, ruff 0.17.6, spaces 0.53.0, SQLAlchemy 2.1.9 and transformers 5.24.1. vLLM stays at 0.33.0 until a new version is smoke-tested on the Kaggle GPU. Dependabot no longer proposes vLLM minor versions.
+
+### Fixed
+
+- The numeric match ignores source markers and reads exponents. JSON keys with dots stay apart from nested keys. When refusal flags are given and the set has questions without an answer, a model that never refuses gets refusal recall 0 and F1 0.
+- A score limit names its split (dev, regression or test) and only a result on that split counts, so a score on the easier dev set can never keep a test limit green.
+- The fresh set refuses a row marked correct that is not complete. Every question needs its text and an answerable one also needs its answer, page and quote. An unknown question type or a page that is not a number also stops the build.
+- PeerSum leaves out 6 more val papers that are test papers sent again under a new title. A val paper is left out when the shared five-word runs of its abstract and a test abstract reach a tenth of the smaller run count or when it is on a list of copies found by reading.
+- The fresh set refuses an answerable row marked correct without a real page number.
+- The MLflow import of a result bundle that was cut off midway is done again instead of being skipped.
+- The evaluation gate counts a score only when it was made on the current version of the test set, so an old score cannot keep a limit green.
+- The package version reads 0.1.1 like the newest release. A test checks that the package version, the newest changelog version and the plan's latest tag agree. The plan and the dashboard show v0.1.1.
+
+## [0.1.1] - 2026-12-05
+
+### Security
+
+- MLflow 3.18.0 replaces 3.17.2 for the platform client and the local server, because 3.17.2 has advisory CVE-2026-53995. The MLflow database was upgraded with mlflow db upgrade. The upgrade kept all 4 experiments and 16 runs.
+
+### Fixed
+
+- Chat page: opening another chat, starting a new one or deleting one while an answer is still streaming no longer sends the next message to the old chat. A chat deleted during an answer no longer comes back to the list.
+- Demo backend (Transformers): an answer no longer waits forever when the model fails while writing. It also keeps to the request's time limit and stops generating as soon as the answer is stopped.
+- Backup: a Qdrant snapshot or database copy that fails is deleted before the upload, so it never replaces the last good copy on Drive. The restore test fails when a database copy is missing on Drive although the database exists on the Mac.
+- Chat API: a second message to a chat whose answer is still running is refused with the error chat_busy, so the questions and answers of a chat are always saved in turn.
+
 ### Changed
 
 - The health check waits 30 s instead of 5 s between its 3 tries after a server error, because a GitHub commit page answered HTTP 503 for a short time after a merge.
@@ -159,5 +232,5 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - WORK_PLAN.md v1.9: product comparisons replaced by descriptions of the real features
   (decision D28, new rule C14).
 - README.md description replaced by "Work in Progress" until features exist.
-- WORK_PLAN.md: no assistant product names in repo files (decision D29, new rule C15).
+- WORK_PLAN.md: no development tool names in repo files (decision D29, new rule C15).
   Repo history started again with one fresh commit.

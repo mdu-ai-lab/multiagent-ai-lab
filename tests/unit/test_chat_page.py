@@ -306,3 +306,140 @@ def test_every_error_code_has_a_text_in_both_languages():
 def test_the_page_scripts_are_valid_javascript():
     for path in ui.STATIC.glob("*.js"):
         subprocess.run(["node", "--check", str(path)], check=True)
+
+
+# Runs the real app.js in Node with a minimal fake page. A message is sent in the start chat and
+# its answer keeps streaming until the case's action has run, as when a user clicks during an
+# answer. Prints where the next message would go and which chats the list shows
+STREAM_SWITCH_JS = r"""
+const fs = require("fs");
+const vm = require("vm");
+const [appPath, caseJson] = process.argv.slice(2);
+const test = JSON.parse(caseJson);
+
+// Any page element: every property and every call gives another such element
+function element() {
+  return new Proxy(function () {}, {
+    get(target, prop) {
+      if (prop === Symbol.iterator) return function* () {};
+      if (prop === Symbol.toPrimitive) return () => "";
+      if (prop === "then" || typeof prop === "symbol") return undefined;
+      if (!(prop in target)) target[prop] = element();
+      return target[prop];
+    },
+    set(target, prop, value) {
+      target[prop] = value;
+      return true;
+    },
+    apply: () => element(),
+  });
+}
+
+async function main() {
+  const config = { user: test.guest ? null : { name: "U" }, prefs: {}, t: {}, guest_left: 5 };
+  const document = element();
+  document.getElementById = (id) => {
+    if (id === "page-config") return { textContent: JSON.stringify(config) };
+    const node = element();
+    node.value = "";
+    node.disabled = false;
+    return node;
+  };
+  const page = { document, console, setTimeout, clearTimeout, TextDecoder, window: element() };
+  page.fetch = async () => ({ ok: true, json: async () => [] });
+  vm.createContext(page);
+  vm.runInContext(fs.readFileSync(appPath, "utf8"), page);
+  const run = (code) => vm.runInContext(code, page);
+  // The page loads its chat list at the start. The test sets its own state after that
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  run('chats = [{id: "A", title: "A", messages: []}, {id: "B", title: "B", messages: []}]');
+  run("currentId = " + JSON.stringify(test.start));
+  // The server's chat list has no chat that was deleted. Requests after the answer are recorded
+  let ended = false;
+  const loaded = [];
+  page.api = async (path) => {
+    if (ended) loaded.push(path);
+    return path === "/v1/chats"
+      ? test.server.map((id) => ({ id, title: id, updated_at: "2026-12-04T10:00:00Z" }))
+      : { messages: [] };
+  };
+  let finish;
+  const streaming = new Promise((resolve) => (finish = resolve));
+  page.streamChat = async (body, onEvent) => {
+    onEvent("chat", { chat_id: test.opened, title: test.opened });
+    onEvent("delta", { text: "first part" });
+    await streaming;
+    onEvent("delta", { text: " last part" });
+  };
+  // Counts how often the last part is drawn: never after the user has left the chat
+  let drawn = 0;
+  const messageNode = page.messageNode;
+  page.messageNode = (message) => {
+    if (message.role === "assistant" && message.text.endsWith("last part")) drawn += 1;
+    return messageNode(message);
+  };
+  run('el.input.value = "hello"');
+  const sending = run("sendMessage()");
+  await run("(async () => {" + test.action + "})()");
+  ended = true;
+  finish();
+  await sending;
+  console.log(JSON.stringify({
+    next: run("currentId"),
+    list: run("chats.map((c) => c.id).sort()"),
+    loaded,
+    drawn: drawn > 0,
+    busy: run("busy"),
+  }));
+}
+
+main();
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
+@pytest.mark.parametrize(
+    ("guest", "start", "opened", "action", "server", "next_chat", "listed", "loaded"),
+    [
+        # The user stays: the answer's chat stays open (with the saved answer), a new chat gets
+        # its id
+        (False, "A", "A", "", ["A", "B"], "A", ["A", "B"], ["/v1/chats/A"]),
+        (False, None, "N", "", ["A", "B", "N"], "N", ["A", "B", "N"], ["/v1/chats/N"]),
+        # The user leaves during the answer: the next message goes where the user is. A user's
+        # list comes from the server again
+        (False, "A", "A", 'await openChat("B");', ["A", "B"], "B", ["A", "B"], ["/v1/chats"]),
+        (False, "A", "A", "startNewChat();", ["A", "B"], None, ["A", "B"], ["/v1/chats"]),
+        (True, "A", "A", 'openChat("B");', ["A", "B"], "B", ["A", "B"], []),
+        # A chat deleted during its answer does not come back to the list
+        (False, "A", "A", 'await deleteChat("A");', ["B"], None, ["B"], ["/v1/chats"]),
+        (False, "A", "A", "clearAllChats();", [], None, [], ["/v1/chats"]),
+        (True, "A", "A", 'await deleteChat("A");', ["A", "B"], None, ["B"], []),
+        # Back in the answer's chat before it ends: that chat opens again with the saved answer
+        (
+            False,
+            "A",
+            "A",
+            'await openChat("B"); await openChat("A");',
+            ["A", "B"],
+            "A",
+            ["A", "B"],
+            ["/v1/chats", "/v1/chats/A"],
+        ),
+    ],
+)
+def test_a_streaming_answer_never_moves_the_page_to_another_chat(
+    guest, start, opened, action, server, next_chat, listed, loaded
+):
+    case = {"guest": guest, "start": start, "opened": opened, "action": action, "server": server}
+    found = subprocess.run(
+        ["node", "-", str(ui.STATIC / "app.js"), json.dumps(case)],
+        input=STREAM_SWITCH_JS,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    result = json.loads(found.stdout.strip().splitlines()[-1])
+    # The end of the answer is drawn only when the user stayed in its chat
+    stayed = action == ""
+    expected = {"next": next_chat, "list": listed, "loaded": loaded, "drawn": stayed, "busy": False}
+    assert result == expected

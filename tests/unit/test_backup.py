@@ -1,6 +1,8 @@
 # Unit tests for ops/backup.py. They test the safety parts without rclone, Drive or Docker.
 
+import hashlib
 import importlib.util
+import io
 import re
 import sqlite3
 from datetime import datetime
@@ -132,6 +134,79 @@ def test_qdrant_snapshot_is_skipped_when_qdrant_is_off(tmp_path):
     result = backup.qdrant_snapshot("http://127.0.0.1:9", tmp_path / "q.snapshot")
     assert result["status"] == "skipped"
     assert not (tmp_path / "q.snapshot").exists()
+
+
+class Download(io.BytesIO):
+    # A snapshot download that can break off after its first bytes
+    def __init__(self, data, breaks=False):
+        super().__init__(data)
+        self.breaks = breaks
+
+    def read(self, size=-1):
+        if self.breaks and self.tell() > 0:
+            raise OSError("connection reset")
+        return super().read(4 if self.breaks else size)
+
+
+def fake_qdrant(monkeypatch, data, checksum, breaks=False):
+    # Qdrant answers like its HTTP API: create a snapshot, send it and delete it again
+    deleted = []
+    monkeypatch.setattr(backup, "qdrant_reachable", lambda url: True)
+
+    def http_json(url, method="GET", timeout=600):
+        if method == "DELETE":
+            deleted.append(url)
+            return {}
+        return {"result": {"name": "s1", "checksum": checksum}}
+
+    monkeypatch.setattr(backup, "http_json", http_json)
+    monkeypatch.setattr(
+        backup.urllib.request, "urlopen", lambda url, timeout: Download(data, breaks)
+    )
+    return deleted
+
+
+def test_qdrant_snapshot_is_kept_with_its_checksum(tmp_path, monkeypatch):
+    data = b"snapshot bytes"
+    deleted = fake_qdrant(monkeypatch, data, hashlib.sha256(data).hexdigest())
+    result = backup.qdrant_snapshot("http://qdrant", tmp_path / "q.snapshot")
+    assert result["status"] == "ok"
+    assert (tmp_path / "q.snapshot").read_bytes() == data
+    assert (tmp_path / "q.snapshot.sha256").exists()
+    assert deleted == ["http://qdrant/snapshots/s1"]
+
+
+@pytest.mark.parametrize("breaks", [False, True])
+def test_a_failed_qdrant_snapshot_leaves_no_file_to_upload(tmp_path, monkeypatch, breaks):
+    # A wrong checksum or a download that breaks off: nothing may reach the upload folder
+    deleted = fake_qdrant(monkeypatch, b"snapshot bytes", "0" * 64, breaks)
+    with pytest.raises(backup.BackupError if not breaks else OSError):
+        backup.qdrant_snapshot("http://qdrant", tmp_path / "q.snapshot")
+    assert list(tmp_path.iterdir()) == []
+    assert deleted == ["http://qdrant/snapshots/s1"]
+
+
+def test_a_failed_sqlite_copy_leaves_no_file_to_upload(tmp_path, monkeypatch):
+    src = tmp_path / "app.db"
+    con = sqlite3.connect(src)
+    con.execute("CREATE TABLE t (x INTEGER)")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(backup, "integrity_ok", lambda path: False)
+    with pytest.raises(backup.BackupError):
+        backup.sqlite_copy(f"sqlite:///{src}", tmp_path / "copy.db")
+    assert not (tmp_path / "copy.db").exists()
+    assert src.exists()
+
+
+def test_a_missing_database_copy_fails_only_when_the_database_exists(tmp_path):
+    copy, source = tmp_path / "copy.db", tmp_path / "app.db"
+    assert backup.copy_on_drive(copy, source) == (None, "no database on this Mac")
+    assert backup.copy_on_drive(copy, None) == (None, "no database on this Mac")
+    source.write_bytes(b"")
+    assert backup.copy_on_drive(copy, source) == (False, f"missing although {source} exists")
+    copy.write_bytes(b"")
+    assert backup.copy_on_drive(copy, source) == (True, "found")
 
 
 def test_qdrant_image_comes_from_compose():

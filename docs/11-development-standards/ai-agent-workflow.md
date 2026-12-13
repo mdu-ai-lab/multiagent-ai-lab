@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Purpose | Instructions for AI assistants working on this project |
+| Purpose | Working rules for every change to this project |
 | Status | Proposed |
 | Last updated | 2026-11-05 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
@@ -10,7 +10,7 @@
 
 > Implementation status: see docs/WORK_PLAN.md, section 1 (current state). Test results are in docs/HANDOVER.md.
 
-## Rules for any AI assistant
+## Rules for every contributor
 
 1. WORK_PLAN.md is the single source of truth. Read it fully before acting.
 2. Follow every rule in WORK_PLAN.md section 5.

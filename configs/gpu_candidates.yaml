@@ -72,6 +72,37 @@ candidates:
       model.safetensors: fd5c287e3a03f30b0e53fd5fe66ec90ab5fdd94807f7f8df699cca3ae9534910
       model_mtp.safetensors: 1d8268aa85ace093a561e3e7b63b9d390dac1cd55a90cd55b5ec509c3c9da9fe
 
+  # Kaggle 2 x T4: Gemma 4 as the judge of the evaluation, from another model family than
+  # the main model. Google's own 4-bit builds (quantization-aware training), text only, so
+  # the image files of the releases are not loaded. Tried from the largest down: the plan
+  # asks for the largest Gemma 4 that works on the free GPU
+  kaggle-llamacpp-gemma4-31b-4bit:
+    platform: kaggle
+    server: llama_cpp
+    source: google/gemma-4-31B-it-qat-q4_0-gguf
+    revision: 59dde24573e7e61570dba08b18a2e1fe246955ed
+    settings: {gpus: 2}
+    files:
+      gemma-4-31B_q4_0-it.gguf: 179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b
+  # A mixture of experts: 26B weights, about 4B used for each token
+  kaggle-llamacpp-gemma4-26b-a4b-4bit:
+    platform: kaggle
+    server: llama_cpp
+    source: google/gemma-4-26B-A4B-it-qat-q4_0-gguf
+    revision: d1c082be9cf3c8a514acf63b8761f4b41935842e
+    settings: {gpus: 2}
+    files:
+      gemma-4-26B_q4_0-it.gguf: 3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d
+  # The same file as the judge of the Mac profile
+  kaggle-llamacpp-gemma4-12b-4bit:
+    platform: kaggle
+    server: llama_cpp
+    source: google/gemma-4-12B-it-qat-q4_0-gguf
+    revision: 29d097773436b69ff9feafd636ab4cf873786537
+    settings: {gpus: 2}
+    files:
+      gemma-4-12b-it-qat-q4_0.gguf: 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
+
   # Colab 1 x T4 (backup): Qwen3.5-9B in 8-bit with each server
   colab-llamacpp-9b-8bit:
     platform: colab
