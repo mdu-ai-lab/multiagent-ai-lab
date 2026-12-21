@@ -1,6 +1,6 @@
 # The upload worker (worker.py) on a new SQLite file for each test, with stand-in processing
-# functions. The last tests start real worker processes: one is killed in the middle of a job
-# and a new one, started at once, must finish that job.
+# functions and a stand-in for Docling. The last tests start real worker processes: one is
+# killed in the middle of a job and a new one, started at once, must finish that job.
 
 import os
 import signal
@@ -12,11 +12,12 @@ import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.orm import Session
 
-from mrag import db, jobs, versioning
+from mrag import db, jobs, parse, versioning, worker
 from mrag.worker import ProcessingError, Worker
 
 pytestmark = pytest.mark.usefixtures("data_dir")
@@ -62,16 +63,16 @@ def test_a_job_is_done_only_after_its_file_was_processed(session):
     assert job.finished_at is not None
 
 
-def test_a_processing_error_fails_the_job_with_its_message(session):
+def test_a_processing_error_fails_the_job_with_its_reason_code(session):
     job_id = upload(session)
 
     def process(s, version, path):
-        raise ProcessingError("This file type is not supported.")
+        raise ProcessingError("file_unreadable")
 
     Worker(process).run_once(session)
 
     job = get_job(session, job_id)
-    assert (job.status, job.error) == ("failed", "This file type is not supported.")
+    assert (job.status, job.error) == ("failed", "file_unreadable")
 
 
 def test_an_unexpected_error_fails_the_job_with_a_short_reason(session, caplog):
@@ -83,7 +84,7 @@ def test_an_unexpected_error_fails_the_job_with_a_short_reason(session, caplog):
     Worker(process).run_once(session)
 
     job = get_job(session, job_id)
-    assert (job.status, job.error) == ("failed", "The file could not be processed.")
+    assert (job.status, job.error) == ("failed", "processing_failed")
     # The details are in the log for the admin, not in the message for the user
     assert "internal detail" in caplog.text
 
@@ -98,7 +99,7 @@ def test_a_missing_stored_file_fails_the_job_without_processing(session):
 
     assert calls == []
     job = get_job(session, job_id)
-    assert (job.status, job.error) == ("failed", "The stored file is missing.")
+    assert (job.status, job.error) == ("failed", "file_missing")
 
 
 def test_a_document_deleted_during_processing_ends_the_job_cleanly(session):
@@ -183,6 +184,103 @@ def test_the_worker_cleans_up_at_start_and_runs_jobs_until_stopped(session):
     assert not orphan.exists()
     assert done == [b"one", b"two"]
     assert {get_job(session, first).status, get_job(session, second).status} == {"done"}
+
+
+def test_what_docling_read_is_saved_with_done_and_deleted_with_the_document(session, monkeypatch):
+    # Docling itself is tested in tests/integration/test_parse_docling.py. Here a stand-in
+    job_id = upload(session)
+    read = []
+
+    def parse_file(path):
+        read.append(path.read_bytes())
+        return parse.Parsed(pages=2, document={"name": "report"})
+
+    monkeypatch.setattr(parse, "parse_file", parse_file)
+    monkeypatch.setattr(worker, "_docling_version", lambda: "2.159.0")
+
+    Worker(worker.read_file).run_once(session)
+
+    job = get_job(session, job_id)
+    assert (job.status, read) == ("done", [b"report text"])
+    parsed = session.get(db.ParsedVersion, job.version_id)
+    assert parsed is not None
+    assert (parsed.pages, parsed.parser, parsed.document) == (
+        2,
+        "docling 2.159.0",
+        {"name": "report"},
+    )
+    version_id = job.version_id
+    version = session.get(db.DocumentVersion, version_id)
+    assert version is not None
+    assert versioning.delete_document(session, version.user_id, version.document_id)
+    assert session.get(db.ParsedVersion, version_id) is None
+
+
+def test_a_file_docling_cannot_read_fails_with_its_reason_code(session, monkeypatch):
+    job_id = upload(session)
+
+    def parse_file(path):
+        raise parse.ParseError("file_unreadable")
+
+    monkeypatch.setattr(parse, "parse_file", parse_file)
+
+    Worker(worker.read_file).run_once(session)
+
+    job = get_job(session, job_id)
+    assert (job.status, job.error) == ("failed", "file_unreadable")
+    assert session.get(db.ParsedVersion, job.version_id) is None
+
+
+def test_the_worker_command_refuses_to_start_without_a_model_cache(monkeypatch, capsys):
+    monkeypatch.setattr(db, "schema_is_current", lambda: True)
+    monkeypatch.setattr(parse, "get_settings", lambda: SimpleNamespace(hf_home=None))
+    assert worker.main() == 1
+    assert "Set HF_HOME" in capsys.readouterr().out
+
+
+def use_cache(monkeypatch, hf_home: Path, **folders: Path) -> None:
+    # The Hugging Face library's folders as it would read them, all inside hf_home unless given
+    from huggingface_hub import constants
+
+    monkeypatch.setattr(parse, "get_settings", lambda: SimpleNamespace(hf_home=hf_home))
+    monkeypatch.setenv("HF_HOME", "/somewhere/else")
+    defaults = {
+        "HF_HOME": hf_home,
+        "HF_HUB_CACHE": hf_home / "hub",
+        "HF_XET_CACHE": hf_home / "xet",
+        "HF_ASSETS_CACHE": hf_home / "assets",
+    }
+    for name, folder in (defaults | folders).items():
+        monkeypatch.setattr(constants, name, str(folder))
+    parse.use_model_cache()
+
+
+def test_docling_downloads_go_to_the_configured_model_cache(monkeypatch, tmp_path):
+    use_cache(monkeypatch, tmp_path)
+    assert os.environ["HF_HOME"] == str(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["HF_HOME", "HF_HUB_CACHE", "HF_XET_CACHE", "HF_ASSETS_CACHE"])
+def test_a_hugging_face_folder_outside_the_model_cache_stops_the_worker(
+    monkeypatch, tmp_path, name
+):
+    # For example HF_HUB_CACHE set to the home folder or the library loaded earlier
+    home_folder = Path.home() / ".cache" / "huggingface"
+    with pytest.raises(RuntimeError, match="outside HF_HOME"):
+        use_cache(monkeypatch, tmp_path, **{name: home_folder})
+
+
+def test_a_missing_model_cache_folder_is_never_created(monkeypatch, tmp_path):
+    missing = tmp_path / "disk-not-connected" / "hf-cache"
+    with pytest.raises(RuntimeError, match="does not exist"):
+        use_cache(monkeypatch, missing)
+    assert not missing.parent.exists()
+
+
+def test_the_worker_command_refuses_an_old_database(monkeypatch, capsys):
+    monkeypatch.setattr(db, "schema_is_current", lambda: False)
+    assert worker.main() == 1
+    assert "alembic upgrade head" in capsys.readouterr().out
 
 
 WORKER = textwrap.dedent(

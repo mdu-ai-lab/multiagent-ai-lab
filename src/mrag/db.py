@@ -243,7 +243,7 @@ class Job(Base):
         ForeignKey("document_versions.id", ondelete="CASCADE"), unique=True
     )
     status: Mapped[str] = mapped_column(String(10), default="queued")
-    # The reason shown to the user when the job failed
+    # The reason code of a failed job. The chat page shows its text (err_<code>)
     error: Mapped[str] = mapped_column(Text, default="")
     # How often a worker started this job. Limited, so a file that crashes the worker
     # cannot keep it busy forever
@@ -255,6 +255,23 @@ class Job(Base):
     started_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     heartbeat_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class ParsedVersion(Base):
+    # What the upload worker read from one version: Docling's JSON of the file with its pages,
+    # boxes and tables. parse.blocks() turns it into the common format. Saved together with
+    # "done" and deleted with the version
+    __tablename__ = "parsed_versions"
+
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("document_versions.id", ondelete="CASCADE"), primary_key=True
+    )
+    pages: Mapped[int]
+    # The Docling version that read the file, so files can be found and read again after
+    # an update
+    parser: Mapped[str] = mapped_column(String(40))
+    document: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 def _set_sqlite_pragmas(dbapi_connection: Any, connection_record: Any) -> None:

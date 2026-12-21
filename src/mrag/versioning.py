@@ -22,6 +22,7 @@ from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from mrag import parse
 from mrag.config import get_settings
 from mrag.db import Document, DocumentVersion, Job
 
@@ -116,6 +117,10 @@ def add_upload(s: Session, user_id: int, name: str, source: Path) -> Upload:
             raise UploadError("file_empty")
         if size > max_upload_bytes():
             raise UploadError("file_too_large")
+        try:
+            parse.check_file(source, file_suffix(name))
+        except parse.ParseError as error:
+            raise UploadError(str(error)) from None
         sha256 = fingerprint(source)
         # Another upload of the same user with the same bytes or name can save its rows first,
         # or the document can be deleted at the same moment. The database then refuses ours and

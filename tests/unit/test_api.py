@@ -246,7 +246,7 @@ def test_start_without_mlflow_turns_tracing_off(monkeypatch, caplog):
 # Uploaded documents. Each test stores its files in a temporary folder
 
 
-def upload(headers, name="report.pdf", content=b"report text"):
+def upload(headers, name="report.txt", content=b"report text"):
     return client.post("/v1/documents", params={"name": name}, content=content, headers=headers)
 
 
@@ -270,15 +270,15 @@ def test_an_upload_is_stored_listed_and_has_a_job(member):
     }
     listed = client.get("/v1/documents").json()
     assert [(d["id"], d["name"], d["size_bytes"], d["status"]) for d in listed] == [
-        (body["document_id"], "report.pdf", len(b"report text"), "queued")
+        (body["document_id"], "report.txt", len(b"report text"), "queued")
     ]
     assert len(stored_files()) == 1
     # The same bytes under another name belong to the stored document and carry its name
-    again = upload(member, name="copy.pdf").json()
+    again = upload(member, name="copy.txt").json()
     assert (again["outcome"], again["document_id"], again["name"]) == (
         "duplicate",
         body["document_id"],
-        "report.pdf",
+        "report.txt",
     )
 
 
@@ -287,7 +287,7 @@ def test_a_failed_file_uploaded_again_is_read_again(member):
     first = upload(member).json()
     with db.get_sessionmaker()() as s:
         job = s.get(db.Job, first["job_id"])
-        job.status, job.error = "failed", "The file could not be processed."
+        job.status, job.error = "failed", "processing_failed"
         s.commit()
 
     again = upload(member).json()
@@ -298,7 +298,7 @@ def test_a_failed_file_uploaded_again_is_read_again(member):
 
 @pytest.mark.usefixtures("data_dir")
 def test_uploads_are_refused_without_login_or_token(member):
-    no_token = client.post("/v1/documents", params={"name": "a.pdf"}, content=b"x")
+    no_token = client.post("/v1/documents", params={"name": "a.txt"}, content=b"x")
     assert no_token.json() == {"detail": "forged_request"}
     client.cookies.clear()
     # Without a session there is no token to match either

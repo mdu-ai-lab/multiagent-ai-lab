@@ -189,6 +189,7 @@ class Visit:
             "signup_open": self.options["signup_open"],
             "max_message_length": MAX_MESSAGE_LENGTH,
             "max_upload_mb": get_settings().max_upload_mb,
+            "max_pages": get_settings().max_pages,
             **(config_extra or {}),
         }
         context = {

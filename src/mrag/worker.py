@@ -1,12 +1,14 @@
 # The upload worker: a separate process that runs the jobs of jobs.py one at a time, so a large
 # file never blocks the chat. Each job gives the stored file of one version to a processing
 # function (file reading and later indexing). A job is marked done only when that function
-# returned without an error.
+# returned without an error. Start it with: make worker
 # While a job runs, a background thread sends heartbeats. At start and every
 # STALE_CHECK_EVERY seconds the worker puts the jobs of a stopped worker back in the queue, so a
 # job left by a crash also finishes when the worker is started again at once.
 
 import logging
+import signal
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -16,8 +18,8 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from mrag import jobs, versioning
-from mrag.db import DocumentVersion, get_sessionmaker
+from mrag import db, jobs, parse, versioning
+from mrag.db import DocumentVersion, ParsedVersion, get_sessionmaker
 
 log = logging.getLogger(__name__)
 
@@ -26,14 +28,36 @@ STALE_CHECK_EVERY = 30.0
 IDLE_WAIT = 2.0
 
 # Gets a session, the version and the path of its stored file. Raises ProcessingError with a
-# message for the user when the file cannot be processed. It must not commit: the worker saves
+# reason code when the file cannot be processed. It must not commit: the worker saves
 # its changes together with "done" while the job is still this worker's. Otherwise they are lost
 Processor = Callable[[Session, DocumentVersion, Path], None]
 
 
 class ProcessingError(Exception):
-    # The message is shown to the user
+    # The message is a reason code. The chat page shows its text (err_<code> in translations.py)
     pass
+
+
+def read_file(s: Session, version: DocumentVersion, path: Path) -> None:
+    # The processing of the worker: Docling reads the file. The result is saved with "done"
+    try:
+        parsed = parse.parse_file(path)
+    except parse.ParseError as error:
+        raise ProcessingError(str(error)) from None
+    s.add(
+        ParsedVersion(
+            version_id=version.id,
+            pages=parsed.pages,
+            parser=f"docling {_docling_version()}",
+            document=parsed.document,
+        )
+    )
+
+
+def _docling_version() -> str:
+    from importlib.metadata import version
+
+    return version("docling")
 
 
 @contextmanager
@@ -91,7 +115,7 @@ class Worker:
             return True
         path = versioning.stored_path(version)
         if not path.is_file():
-            jobs.fail(s, claim, "The stored file is missing.")
+            jobs.fail(s, claim, "file_missing")
             return True
 
         with _heartbeats(claim, self.heartbeat_every) as lost:
@@ -104,7 +128,7 @@ class Worker:
                 s.rollback()
                 # The details go to the log only. The user sees a short reason
                 log.exception("job %s failed", claim.job_id)
-                changed = jobs.fail(s, claim, "The file could not be processed.")
+                changed = jobs.fail(s, claim, "processing_failed")
             else:
                 changed = jobs.finish(s, claim)
         if not changed:
@@ -135,3 +159,29 @@ class Worker:
                     log.exception("worker loop failed")
                     s.rollback()
                 stop.wait(self.idle_wait)
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    if not db.schema_is_current():
+        print("The app database is not up to date. Run: uv run alembic upgrade head")
+        return 1
+    try:
+        parse.use_model_cache()
+    except RuntimeError as error:
+        print(f"{error}. Set HF_HOME in .env to the model cache folder and no other cache folder")
+        return 1
+    stop = threading.Event()
+    # Ctrl+C or a stop from the system ends the worker after its current job
+    for stop_signal in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(stop_signal, lambda *_: stop.set())
+    log.info("upload worker started")
+    Worker(read_file).run(stop)
+    log.info("upload worker stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

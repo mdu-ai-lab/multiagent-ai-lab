@@ -65,6 +65,7 @@ def test_a_guest_gets_the_chat_page_of_the_preview(client):
     assert config["t"] == TEXT["en"] and config["max_message_length"] == 4000
     # The size limit of uploads, for the text of a refused upload
     assert config["max_upload_mb"] == 50
+    assert config["max_pages"] == 1000
 
 
 def test_a_user_gets_the_account_menu_and_settings(client):

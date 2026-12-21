@@ -237,6 +237,17 @@ def test_both_languages_have_every_text():
         assert placeholders["en"] == placeholders["sv"], key
 
 
+def test_every_reason_code_of_uploads_and_jobs_has_a_text():
+    codes = set()
+    for name in ("parse.py", "versioning.py", "worker.py", "jobs.py"):
+        source = (ui.HERE / name).read_text()
+        codes |= set(re.findall(r'(?:ParseError|UploadError|ProcessingError)\("(\w+)"\)', source))
+        codes |= set(re.findall(r'jobs\.fail\(s, claim, "(\w+)"\)', source))
+        codes |= set(re.findall(r'error="(\w+)"', source))
+    assert "file_type_unsupported" in codes and "worker_stopped" in codes
+    assert {code for code in codes if f"err_{code}" not in TEXT["en"]} == set()
+
+
 def test_every_error_code_of_the_login_has_a_text():
     codes = set(re.findall(r'AccountError\("(\w+)"\)', (ui.HERE / "auth.py").read_text()))
     codes |= {"login_failed", "signup_closed", "forged_request", "login_required"}

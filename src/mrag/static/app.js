@@ -82,7 +82,7 @@ function scrollDown() {
 // The text for an error code of the API (its "detail"), in the chosen language
 function errorText(code, status) {
   if (status === 422) return tr("err_invalid_input");
-  if (typeof code === "string" && config.t["err_" + code]) return tr("err_" + code, { n: config.guest_limit, mb: config.max_upload_mb });
+  if (typeof code === "string" && config.t["err_" + code]) return tr("err_" + code, { n: config.guest_limit, mb: config.max_upload_mb, pages: config.max_pages });
   return tr("request_failed");
 }
 
@@ -788,7 +788,9 @@ async function refreshFiles() {
     const found = card.document_id && byId.get(card.document_id);
     if (!found) continue;
     card.status = JOB_STATE[found.status] || "error";
-    card.error = card.status === "error" ? found.error || tr("file_failed") : "";
+    // A failed job has a reason code with a text of its own
+    const known = found.error && config.t["err_" + found.error];
+    card.error = card.status === "error" ? (known ? errorText(found.error) : tr("file_failed")) : "";
   }
   renderAttachments();
 }

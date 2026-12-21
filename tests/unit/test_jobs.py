@@ -206,5 +206,5 @@ def test_a_job_that_stops_the_worker_too_often_fails_with_a_reason(session):
 
     job = get_job(session, job_id)
     assert (job.status, job.attempts, job.claim_token) == ("failed", jobs.MAX_ATTEMPTS, None)
-    assert job.error == f"The worker stopped {jobs.MAX_ATTEMPTS} times while reading this file."
+    assert job.error == "worker_stopped"
     assert jobs.claim_next_job(session) is None

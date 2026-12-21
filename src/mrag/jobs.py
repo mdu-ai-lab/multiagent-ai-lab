@@ -1,8 +1,8 @@
 # The job queue of the upload worker, kept in the app database, so no separate queue service
 # is needed. A job goes queued -> parsing -> indexing -> done. It can also end as failed with a
-# reason the user sees. The worker sends a heartbeat while it works. A job whose heartbeat
-# stopped (the worker crashed or was killed) goes back to the queue, at most MAX_ATTEMPTS
-# starts in total.
+# reason code (the chat page shows its text). The worker sends a heartbeat while it works. A
+# job whose heartbeat stopped (the worker crashed or was killed) goes back to the queue, at most
+# MAX_ATTEMPTS starts in total.
 # Taking a job writes a new random claim token and reads the job back in one statement. Every
 # later change must match that token, so only the worker that holds the current claim can
 # change a job: never a second worker, a worker whose job was taken again after it stalled or
@@ -145,7 +145,7 @@ def requeue_stale(
         .where(*stale, Job.attempts >= MAX_ATTEMPTS)
         .values(
             status="failed",
-            error=f"The worker stopped {MAX_ATTEMPTS} times while reading this file.",
+            error="worker_stopped",
             claim_token=None,
             finished_at=now,
         ),

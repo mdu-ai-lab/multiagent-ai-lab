@@ -211,7 +211,7 @@ def test_delete_a_user_with_the_chats_and_the_uploaded_files(client, boss):
         s.commit()
         source = versioning.temp_upload_path()
         source.write_bytes(b"report text")
-        versioning.add_upload(s, ada, "report.pdf", source)
+        versioning.add_upload(s, ada, "report.txt", source)
     assert client.delete(f"/v1/admin/users/{ada}").json() == {"deleted": True}
     with db.get_sessionmaker()() as s:
         assert s.get(db.User, ada) is None

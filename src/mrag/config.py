@@ -54,8 +54,9 @@ class Settings(BaseSettings):
     remember_idle_days: int = Field(default=30, gt=0)
     remember_days: int = Field(default=30, gt=0)
 
-    # Largest file a user can upload
+    # Largest file a user can upload and the most pages the upload worker reads of one file
     max_upload_mb: int = Field(default=50, gt=0)
+    max_pages: int = Field(default=1000, gt=0)
 
     @model_validator(mode="after")
     def fill_paths(self) -> "Settings":

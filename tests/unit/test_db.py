@@ -24,6 +24,7 @@ TABLES = {
     "jobs",
     "guest_daily",
     "messages",
+    "parsed_versions",
     "sessions",
     "users",
 }
