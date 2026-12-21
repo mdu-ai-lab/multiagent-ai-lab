@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Links from each requirement to module, test and status |
 | Status | Proposed |
-| Last updated | 2026-11-20 |
+| Last updated | 2026-12-21 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [Functional requirements](../01-requirements/functional-requirements.md), [Acceptance test cases](../09-testing/acceptance-test-cases.md) |
 
@@ -18,10 +18,10 @@ Components, entities and APIs per requirement are listed in each module document
 | FR-CHAT-002 | [agents-and-memory](../03-functional-modules/agents-and-memory.md) | AT-1.6, AT-6.1 | Not implemented |
 | FR-CHAT-003 | [agents-and-memory](../03-functional-modules/agents-and-memory.md) | AT-7.5 | Not implemented |
 | FR-ING-001 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.2 | Not implemented |
-| FR-ING-002 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.1 | Not implemented |
+| FR-ING-002 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.1 | Implemented verification incomplete (src/mrag/jobs.py, src/mrag/worker.py. Tested with stand-in processing. Real parsing in 3.2) |
 | FR-ING-003 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.3 | Not implemented |
 | FR-ING-004 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.4 | Not implemented |
-| FR-ING-005 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.5 | Not implemented |
+| FR-ING-005 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.5 | Implemented verification incomplete (src/mrag/versioning.py. Hiding old chunks from search comes with search in Phase 5) |
 | FR-ING-006 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.2 | Not implemented |
 | FR-VIS-001 | [visual-content](../03-functional-modules/visual-content.md) | AT-4.1 | Not implemented |
 | FR-RET-001 | [retrieval](../03-functional-modules/retrieval.md) | AT-5.1 | Not implemented |

@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Planned endpoints by phase |
 | Status | Proposed |
-| Last updated | 2026-11-16 |
+| Last updated | 2026-12-21 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [API standards](../06-api/api-standards.md), [Modules](../03-functional-modules/README.md) |
 
@@ -26,24 +26,28 @@ The endpoints below exist in src/mrag/api.py (WORK_PLAN.md D45, D49). They are e
 | PATCH | /v1/chats/{chat_id} | New title of 1 to 80 characters | Login or a guest session while guest mode is on. Token | 1.10 | Implemented (experimental) |
 | DELETE | /v1/chats/{chat_id} | Delete one chat with its messages | Login or a guest session while guest mode is on. Token | 1.10 | Implemented (experimental) |
 | DELETE | /v1/chats | Delete all chats of the caller | Login or a guest session while guest mode is on. Token | 1.10 | Implemented (experimental) |
+| POST | /v1/documents | Upload a file: the body is the file, the query gives its name. Up to 50 MB (MRAG_MAX_UPLOAD_MB). Answers new, new_version, duplicate or retry with the document, its stored name, the version and the job | Login. Token | 3.1 | Implemented (experimental) |
+| GET | /v1/documents | The caller's documents, newest upload first, each with its newest version and the state of its job | Login | 3.1 | Implemented (experimental) |
+| DELETE | /v1/documents/{document_id} | Delete a document with all its versions, jobs and files | Login. Token | 3.1 | Implemented (experimental) |
+| GET | /v1/jobs/{job_id} | The state of one job: queued, parsing, indexing, done or failed with the reason | Login | 3.1 | Implemented (experimental) |
 | PATCH | /v1/me | Change the own name. Answers the new name and initials | Login. Token | 1.10 | Implemented (experimental) |
 | PATCH | /v1/me/preferences | Theme, language, Enter sends, example questions and the hidden sidebar | Login. Token | 1.10 | Implemented (experimental) |
 | POST | /v1/me/password | Change the password. Other logins end and this browser gets a new session | Login. Token | 1.10 | Implemented (experimental) |
 | GET | /v1/me/export | All own chats as a JSON file | Login | 1.10 | Implemented (experimental) |
-| POST | /v1/me/delete | Delete the own account with its chats. Needs the password. The last admin cannot | Login. Token | 1.10 | Implemented (experimental) |
+| POST | /v1/me/delete | Delete the own account with its chats and uploaded files. Needs the password. The last admin cannot | Login. Token | 1.10 | Implemented (experimental) |
 | POST | /v1/feedback | Send feedback: problem, idea or other | Login. Token | 1.10 | Implemented (experimental) |
 | GET | /v1/admin/stats | Dashboard numbers of the admin panel | Admin | 1.10 | Implemented (experimental) |
 | GET | /v1/admin/users | All accounts with their number of chats, never the chat text | Admin | 1.10 | Implemented (experimental) |
 | POST | /v1/admin/users | Create an account | Admin. Token | 1.10 | Implemented (experimental) |
 | PATCH | /v1/admin/users/{user_id} | Change the role or block. Ends the logins of that account | Admin. Token | 1.10 | Implemented (experimental) |
 | POST | /v1/admin/users/{user_id}/reset-password | New temporary password, shown once. Ends the logins of that account | Admin. Token | 1.10 | Implemented (experimental) |
-| DELETE | /v1/admin/users/{user_id} | Delete an account with its chats | Admin. Token | 1.10 | Implemented (experimental) |
+| DELETE | /v1/admin/users/{user_id} | Delete an account with its chats and uploaded files | Admin. Token | 1.10 | Implemented (experimental) |
 | GET | /v1/admin/feedback | All feedback, newest first | Admin | 1.10 | Implemented (experimental) |
 | PATCH | /v1/admin/feedback/{feedback_id} | Mark feedback as done or open it again | Admin. Token | 1.10 | Implemented (experimental) |
 | GET, PATCH | /v1/admin/settings | Guest mode, the guest message limit (0 to 100) and sign-up | Admin. Token for a change | 1.10 | Implemented (experimental) |
 | GET | /v1/admin/log | The newest 300 admin actions | Admin | 1.10 | Implemented (experimental) |
 
-A chat of someone else answers 404 like a chat that does not exist, so no chat ID is ever confirmed. An admin cannot change the own account through the admin routes and the last active admin always stays.
+A chat of someone else answers 404 like a chat that does not exist, so no chat ID is ever confirmed. A document or job of someone else answers 404 in the same way. An admin cannot change the own account through the admin routes and the last active admin always stays.
 
 The chat page itself (/, /login, /signup and the admin panel /admin) and its files in /static come from src/mrag/ui.py in the same app. They are not part of the API documentation.
 
@@ -51,8 +55,6 @@ The chat page itself (/, /login, /signup and the admin panel /admin) and its fil
 
 | Capability | Phase | Path |
 |---|---|---|
-| Upload a file | 3.1 | REQUIRES CONFIRMATION |
-| Job status | 3.1 | REQUIRES CONFIRMATION |
 | Summaries | 9 | REQUIRES CONFIRMATION |
 | Graph questions | 9A.4 | Through POST /v1/chat (router picks the graph route) |
 | Build or rebuild a collection's graph | 9A.2 | REQUIRES CONFIRMATION |

@@ -5,6 +5,14 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+### Added
+
+- File upload for logged-in users: POST /v1/documents stores a file (up to 50 MB, MRAG_MAX_UPLOAD_MB) with a queued job, GET /v1/documents lists the own documents with the state of their newest version, GET /v1/jobs/{job_id} shows the state of one job and DELETE /v1/documents/{document_id} removes a document with all its versions and files. Nobody sees or deletes the documents of another user.
+- Versions and duplicates: the same bytes from the same user are stored once, the same name with other bytes is a new version and the same bytes after reading failed start that job again. Files are stored under the version's ID.
+- The upload worker (worker.py) with its job queue in the app database (jobs.py): one job at a time, a heartbeat while it works, jobs of a stopped worker back in the queue, at most 3 attempts and the results of processing saved together with "done". A test kills a worker in the middle of a job and a new worker finishes it. Reading the files (Docling) and the command to start the worker come next.
+- The chat page uploads files from the paperclip and by drag and drop and shows each file as waiting, being read, ready or failed with the reason. Deleting a file asks first. A note says that files are not read or used in answers yet.
+- Deleting an account, by its owner or by an admin, also removes its uploaded files.
+
 ### Changed
 
 - Package updates after version 0.2.0, each release at least 7 days old: setup-uv 10.4.2 in the workflows, Qdrant v1.20.2 in compose.yaml and six Python packages (among them fastapi 0.165.2, openai 3.65.0, pydantic-settings 2.16.4, sqlalchemy 2.1.10 and uvicorn 0.55.0).

@@ -2,6 +2,48 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 21 December 2026: step 3.1
+
+| Item | State |
+|---|---|
+| 3.1 Upload and background jobs | Done. AT-3.1 passed with stand-in processing. It runs again with real parsing in 3.2 |
+| Worker command (python -m mrag.worker) | Not done: it comes with parsing in 3.2 |
+| Docs for 3.1 | Done |
+
+- Commits on phase-3: 8701c2d (tables, versions, job queue), c20fc07 (worker), f418bb1 (upload
+  endpoints, chat page upload, files removed with the account).
+- Files: src/mrag/db.py (tables documents, document_versions, jobs),
+  migrations/versions/4b9e2f7a1c3d_documents_and_jobs.py, src/mrag/config.py (max_upload_mb),
+  src/mrag/versioning.py, src/mrag/jobs.py, src/mrag/worker.py, src/mrag/api.py (4 endpoints),
+  src/mrag/service.py and src/mrag/admin.py (files removed with the account), src/mrag/ui.py,
+  src/mrag/static/app.js, src/mrag/translations.py and the tests test_db.py, test_jobs.py,
+  test_versioning.py, test_worker.py, test_api.py, test_admin_panel.py, test_chat_page.py and
+  tests/conftest.py.
+- AT-3.1: tests/unit/test_worker.py starts a real worker process, kills it in the middle of a job
+  (kill -9) and starts a new one. The new worker finishes the job with attempt 2. The processing
+  is a stand-in function. Docling comes in 3.2.
+- Test results on 21 December 2026 at f418bb1: 763 unit tests passed on the Mac (1 skipped file:
+  the transformers tests without the demo packages). The 28 Mac tests passed with llama-swap and
+  MLflow. CI on f418bb1 passed (run 50871082400): code checks with the 763 unit tests and the
+  real model test.
+- Browser check on 21 December 2026 with a separate test database on the SSD: upload, the same
+  file under another name (shown as the stored file), the delete question, Cancel and Delete all
+  worked.
+- Problems found and fixed before the commits: a worker that lost its job could still save the
+  results of its processing (now rolled back), a file could stay on disk when an upload ended
+  during a delete (files now come from the delete itself) and the delete question of a duplicate
+  named the uploaded name instead of the stored document (it now shows the stored name).
+- Known limits: a failure reason from the worker is English text on the Swedish page (codes
+  planned with the worker in 3.2). A file card shows the state of the document's newest version.
+- The app database on the Mac is still at d566b5bd752c. Before make api: uv run alembic upgrade
+  head (adds the 3 new tables).
+
+### Exact next step
+
+1. Step 3.2: parse.py with Docling 2.159.0 for every file type, the worker command
+   python -m mrag.worker, failure reasons as codes, AT-3.1 again with real parsing and the demo
+   feature (rule A). Heavy runs only after a warning.
+
 ## Session 13 December 2026: end of Phase 2 (version 0.2.0)
 
 - All 5 steps of Phase 2 are done and AT-2.1 to AT-2.5 passed.

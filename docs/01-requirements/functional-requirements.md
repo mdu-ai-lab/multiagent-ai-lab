@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every planned functional requirement with a unique ID |
 | Status | Proposed |
-| Last updated | 2026-11-20 |
+| Last updated | 2026-12-21 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [SRS](../01-requirements/srs.md), [Traceability](../12-project-management/requirements-traceability.md), [Modules](../03-functional-modules/README.md) |
 
@@ -18,10 +18,10 @@ All requirements come from WORK_PLAN.md v1.10. They are proposed until the group
 | FR-CHAT-002 | Answers stream word by word | 1.6, 6.1 | Not implemented |
 | FR-CHAT-003 | Chat memory per thread. Follow-up questions are rewritten into full questions. Long chats get a running summary | 7.5 | Not implemented |
 | FR-ING-001 | Upload PDF, Word, PowerPoint, Excel, CSV, HTML, Markdown, text and image files | 3.2 | Not implemented |
-| FR-ING-002 | Background jobs with status queued, parsing, indexing, done or failed with reason. A crashed job restarts | 3.1 | Not implemented |
+| FR-ING-002 | Background jobs with status queued, parsing, indexing, done or failed with reason. A crashed job restarts | 3.1 | Implemented verification incomplete (src/mrag/jobs.py, src/mrag/worker.py. Tested with stand-in processing. Real parsing in 3.2) |
 | FR-ING-003 | OCR for scanned pages with an engine chosen by character error rate | 3.3 | Not implemented |
 | FR-ING-004 | Store each element with file ID, version, page, heading path, position box, type and text. Render page images | 3.4 | Not implemented |
-| FR-ING-005 | Detect duplicates and new versions by sha256. Delete removes everything from a file | 3.5 | Not implemented |
+| FR-ING-005 | Detect duplicates and new versions by sha256. Delete removes everything from a file | 3.5 | Implemented verification incomplete (src/mrag/versioning.py. Hiding old chunks from search comes with search in Phase 5) |
 | FR-ING-006 | Reject unsupported file types with a clear message | 3.2 | Not implemented |
 | FR-VIS-001 | Describe charts, figures and tables with a vision model. Link each description to its page and box. Mark it model-generated | 4.1 | Not implemented |
 | FR-RET-001 | Split documents by section into chunks that keep heading path, parent and neighbours. Tables stay whole | 5.1 | Not implemented |

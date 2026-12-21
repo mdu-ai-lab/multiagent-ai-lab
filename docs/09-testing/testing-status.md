@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | What has actually been tested |
 | Status | Proposed |
-| Last updated | 2026-12-13 |
+| Last updated | 2026-12-21 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [Test plan](../09-testing/test-plan.md) |
 
@@ -12,12 +12,14 @@
 
 | Category | Count |
 |---|---|
-| Tests that exist | 741 |
-| Tests inspected (latest recorded) | 741 |
-| Tests executed (latest recorded run of each suite) | 737 |
-| Tests passed (latest recorded run of each suite) | 737 |
+| Tests that exist | 797 |
+| Tests inspected (latest recorded) | 797 |
+| Tests executed (latest recorded run of each suite) | 793 |
+| Tests passed (latest recorded run of each suite) | 793 |
 | Tests failed | 0 |
 | Tests missing | All other planned tests (see test plan) |
+
+On 21 December 2026 at f418bb1 (phase-3 after step 3.1): 797 tests exist. 763 unit tests passed on the Mac and in CI. The 28 Mac tests passed on the Mac with the model server and MLflow. The 2 CI model tests passed in CI. The file with the 4 transformers tests is skipped without the demo packages. They were not run again (last passed 5 December 2026).
 
 On 13 December 2026 at 0271ae9 (main after version 0.2.0 and the package updates): 741 tests exist. 707 unit tests passed on the Mac and in CI. The 28 Mac tests passed on the Mac with the model server and MLflow. The 2 CI model tests passed in CI. The file with the 4 transformers tests is skipped without the demo packages. They were not run again (last passed 5 December 2026).
 

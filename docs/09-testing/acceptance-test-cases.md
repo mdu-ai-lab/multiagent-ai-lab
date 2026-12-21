@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | One test case per plan step |
 | Status | Proposed |
-| Last updated | 2026-11-20 |
+| Last updated | 2026-12-21 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [Test plan](../09-testing/test-plan.md), [Traceability](../12-project-management/requirements-traceability.md) |
 
@@ -36,7 +36,7 @@ Copied from the done-when column of WORK_PLAN.md section 12. The plan stays the 
 | AT-2.3 | Evaluation script | Scoring the same saved answers twice gives identical numbers. How many answers change when the same questions are asked twice is measured and reported. Where a dataset has an official scorer, it gives the same numbers as ours. | Passed 5 and 6 December 2026 on the Mac: rescore IDENTICAL on 3 runs (5, 100 and 100 questions), 0 of 100 MKQA dev answers changed when asked twice through the chat route (temperature 0, one question at a time) and selected answer-score functions of the pinned scorers of 6 datasets gave the same scores as ours on answers made from the dev references (8 Mac tests) |
 | AT-2.4 | Baselines | Baseline tables saved in MLflow and shown on the dashboard. | Passed 8 December 2026: the route without documents on the 7 regression sets and the fresh set on the Mac and on the test sets of 5 datasets in the gpu profile on Kaggle, saved in the Mac's MLflow. The 12 published runs are in results/no_documents/ and a dashboard built from phase-2 shows each with its profile and split. The fresh run stays on the Mac. The public dashboard shows them after the merge to main |
 | AT-2.5 | Judge | Agreement number reported. The results of the three reliability tests are reported. Scoring guide frozen and versioned. | Passed 13 December 2026: a person scored 20 answers of the 31B judge's runs on Kaggle (7 QASPER, 7 MuSiQue and 6 2WikiMultihopQA regression answers) independently, before looking at the comparison scores. Pass or fail agreed on 20 of 20 correctness and 7 of 7 faithfulness scores (data/annotations/judge/judge-check-31b-human.json). The three reliability tests on QASPER are reported in D53. The scoring guide configs/prompts/judge_system.txt is prompt version 1 with SHA-256 5438fbfcc112 in every judge run |
-| AT-3.1 | Upload and background jobs | Kill the worker mid-job. After restart the job finishes. | Not run |
+| AT-3.1 | Upload and background jobs | Kill the worker mid-job. After restart the job finishes. | Passed 21 December 2026 with stand-in processing: tests/unit/test_worker.py kills a real worker process in the middle of a job and a new worker finishes it (attempt 2). Runs again with real parsing in 3.2 |
 | AT-3.2 | Parse every file type | A sample file of each type parses correctly. | Not run |
 | AT-3.3 | OCR test | Best engine chosen by numbers and set in config. | Not run |
 | AT-3.4 | Rich records | Heading path on ≥ 95% of text parts. Every part has a page and a box. | Not run |
