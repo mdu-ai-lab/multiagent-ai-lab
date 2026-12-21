@@ -73,8 +73,13 @@ def _held(claim: Claim, statuses: tuple[str, ...] = RUNNING) -> tuple[Any, ...]:
 
 
 def _changed(s: Session, statement: Update) -> bool:
+    # Commits only when the job changed. Otherwise everything pending in the session is rolled
+    # back, so a worker that lost its job cannot save the results of its processing
     changed = _rows(s, statement) == 1
-    s.commit()
+    if changed:
+        s.commit()
+    else:
+        s.rollback()
     return changed
 
 
@@ -104,11 +109,13 @@ def fail(s: Session, claim: Claim, reason: str) -> bool:
     )
 
 
-def requeue_stale(s: Session, now: datetime | None = None) -> int:
+def requeue_stale(
+    s: Session, now: datetime | None = None, stale_after: timedelta = STALE_AFTER
+) -> int:
     # Jobs of a worker that stopped go back to the queue. After MAX_ATTEMPTS starts they fail.
     # Either way the old claim token is removed. Returns how many jobs changed
     now = now or utcnow()
-    stale = (Job.status.in_(RUNNING), Job.heartbeat_at < now - STALE_AFTER)
+    stale = (Job.status.in_(RUNNING), Job.heartbeat_at < now - stale_after)
     given_up = _rows(
         s,
         update(Job)

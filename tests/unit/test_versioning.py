@@ -15,15 +15,7 @@ from sqlalchemy.orm import Session
 from mrag import config, db, versioning
 from mrag.versioning import UploadError, add_upload, delete_document, remove_orphan_files
 
-
-@pytest.fixture(autouse=True)
-def data_dir(tmp_path, monkeypatch) -> Path:
-    # Stored files go to a temporary folder, never to the repo's data/
-    folder = tmp_path / "data"
-    monkeypatch.setenv("MRAG_DATA_DIR", str(folder))
-    config.get_settings.cache_clear()
-    yield folder
-    config.get_settings.cache_clear()
+pytestmark = pytest.mark.usefixtures("data_dir")
 
 
 def add_user(s: Session, email: str = "ada@example.org") -> int:
