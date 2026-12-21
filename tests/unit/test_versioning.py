@@ -1,5 +1,6 @@
 # Uploads, versions and duplicates (versioning.py) on a new SQLite file for each test.
-# Covers the three upload outcomes, uploads that arrive at the same time, a save that fails
+# Covers the upload outcomes, the retry of a file that could not be read, the list of
+# documents, uploads that arrive at the same time, a save that fails
 # after the file moved, deletes and the cleanup of files a crash left behind.
 
 import os
@@ -12,10 +13,11 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from mrag import config, db, versioning
+from mrag import admin, auth, config, db, service, versioning
 from mrag.versioning import UploadError, add_upload, delete_document, remove_orphan_files
 
 pytestmark = pytest.mark.usefixtures("data_dir")
+PASSWORD = "correct horse battery staple"
 
 
 def add_user(s: Session, email: str = "ada@example.org") -> int:
@@ -65,10 +67,11 @@ def test_the_same_bytes_again_are_a_duplicate_even_under_another_name(session):
 
     again = add_upload(session, user_id, "b.pdf", source)
 
-    assert (again.outcome, again.document_id, again.version_id) == (
+    assert (again.outcome, again.document_id, again.version_id, again.name) == (
         "duplicate",
         first.document_id,
         first.version_id,
+        "a.pdf",
     )
     assert again.job_id is None
     assert not source.exists()
@@ -124,12 +127,82 @@ def test_the_uploaded_name_is_cleaned_and_never_used_as_a_path(session, name, sh
     assert stored_files() == [f"{upload.version_id}{suffix}"]
 
 
+def fail_job(s: Session, job_id: int) -> None:
+    job = s.get(db.Job, job_id)
+    assert job is not None
+    job.status, job.error, job.attempts = "failed", "The file could not be processed.", 3
+    s.commit()
+
+
+def test_the_same_bytes_after_a_failed_read_start_that_job_again(session):
+    user_id = add_user(session)
+    first = add_upload(session, user_id, "a.pdf", new_file(b"same bytes"))
+    assert first.job_id is not None
+    fail_job(session, first.job_id)
+    # The stored copy may have been the problem. The new copy replaces it
+    (versioning.uploads_dir() / f"{first.version_id}.pdf").unlink()
+    source = new_file(b"same bytes")
+
+    again = add_upload(session, user_id, "a.pdf", source)
+
+    assert (again.outcome, again.version_id, again.job_id) == (
+        "retry",
+        first.version_id,
+        first.job_id,
+    )
+    session.expire_all()
+    job = session.get(db.Job, first.job_id)
+    assert job is not None
+    assert (job.status, job.error, job.attempts, job.claim_token) == ("queued", "", 0, None)
+    assert not source.exists()
+    assert stored_files() == [f"{first.version_id}.pdf"]
+    assert (count(session, db.DocumentVersion), count(session, db.Job)) == (1, 1)
+
+
+def test_the_same_bytes_while_the_job_is_running_or_done_stay_a_duplicate(session):
+    user_id = add_user(session)
+    first = add_upload(session, user_id, "a.pdf", new_file(b"same bytes"))
+    for status in ("parsing", "done"):
+        job = session.get(db.Job, first.job_id)
+        assert job is not None
+        job.status = status
+        session.commit()
+
+        again = add_upload(session, user_id, "a.pdf", new_file(b"same bytes"))
+
+        assert (again.outcome, again.job_id) == ("duplicate", None)
+        session.expire_all()
+        assert session.get(db.Job, first.job_id).status == status
+
+
+def test_documents_are_listed_newest_first_with_the_newest_version(session):
+    user_id = add_user(session)
+    other_id = add_user(session, "bob@example.org")
+    old = add_upload(session, user_id, "old.pdf", new_file(b"old"))
+    add_upload(session, user_id, "notes.txt", new_file(b"notes 1"))
+    newest = add_upload(session, user_id, "notes.txt", new_file(b"notes 2"))
+    add_upload(session, other_id, "bob.pdf", new_file(b"bob"))
+    assert old.job_id is not None
+    fail_job(session, old.job_id)
+
+    documents = versioning.list_documents(session, user_id)
+
+    assert [(d.name, d.version, d.status) for d in documents] == [
+        ("notes.txt", 2, "queued"),
+        ("old.pdf", 1, "failed"),
+    ]
+    assert (documents[0].id, documents[0].job_id) == (newest.document_id, newest.job_id)
+    assert documents[0].size_bytes == len(b"notes 2")
+    assert documents[1].error == "The file could not be processed."
+    assert versioning.list_documents(session, add_user(session, "eve@example.org")) == []
+
+
 @pytest.mark.parametrize(
     ("name", "content", "message"),
     [
-        ("empty.pdf", b"", "The file is empty."),
-        ("big.pdf", b"x" * (1024 * 1024 + 1), "larger than 1 MB"),
-        ("../", b"content", "needs a name"),
+        ("empty.pdf", b"", "file_empty"),
+        ("big.pdf", b"x" * (1024 * 1024 + 1), "file_too_large"),
+        ("../", b"content", "file_name_missing"),
     ],
 )
 def test_refused_uploads_store_nothing(session, monkeypatch, name, content, message):
@@ -289,6 +362,58 @@ def test_a_failed_delete_keeps_the_rows_and_the_files(session, monkeypatch):
 
     assert count(session, db.Document) == 1
     assert len(stored_files()) == 1
+
+
+def delete_account(s: Session, user_id: int) -> list[Path]:
+    user = s.get(db.User, user_id)
+    assert user is not None
+    return service.delete_account(s, user, PASSWORD)
+
+
+def delete_by_admin(s: Session, user_id: int) -> list[Path]:
+    boss = s.scalars(select(db.User).where(db.User.role == "admin")).one()
+    return admin.delete_user(s, boss, user_id)
+
+
+@pytest.mark.parametrize("deleter", ["document", "account", "admin"])
+def test_an_upload_that_ends_during_a_delete_leaves_no_file_without_a_row(session, deleter):
+    # Right before the delete is saved, a second version is uploaded from another session. It
+    # either goes with the delete or waits and is stored on its own, never a file without a row
+    user_id = auth.create_user(session, "ada@example.org", "Ada", PASSWORD).id
+    auth.create_user(session, "boss@example.org", "Boss", PASSWORD, "admin")
+    session.commit()
+    first = add_upload(session, user_id, "a.pdf", new_file(b"version 1"))
+    real_commit = session.commit
+    errors: list[Exception] = []
+
+    def upload_version_2():
+        try:
+            with db.get_sessionmaker()() as other:
+                add_upload(other, user_id, "a.pdf", new_file(b"version 2"))
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    def commit_after_an_upload():
+        racer = threading.Thread(target=upload_version_2)
+        racer.start()
+        # Long enough for the upload to finish unless the delete holds the write lock
+        racer.join(timeout=0.5)
+        real_commit()
+        racer.join()
+
+    session.commit = commit_after_an_upload  # type: ignore[method-assign]
+    if deleter == "document":
+        assert delete_document(session, user_id, first.document_id)
+    else:
+        files = (delete_account if deleter == "account" else delete_by_admin)(session, user_id)
+        session.commit()
+        versioning.remove_files(files)
+    session.commit = real_commit  # type: ignore[method-assign]
+
+    versions = session.scalars(select(db.DocumentVersion)).all()
+    assert stored_files() == sorted(f"{v.id}{v.suffix}" for v in versions)
+    # Without the account the late upload has nowhere to go and is refused
+    assert len(errors) == (0 if deleter == "document" else 1)
 
 
 def test_the_cleanup_removes_only_old_files_without_a_row(session):

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from mrag import admin, api, auth, db
+from mrag import admin, api, auth, db, versioning
 
 PASSWORD = "correct horse battery staple"
 
@@ -203,15 +203,20 @@ def test_reset_password_gives_a_temporary_password_once(client, boss):
         assert password not in stored
 
 
-def test_delete_a_user_with_the_chats(client, boss):
+@pytest.mark.usefixtures("data_dir")
+def test_delete_a_user_with_the_chats_and_the_uploaded_files(client, boss):
     ada = add_user("ada@example.org")
     with db.get_sessionmaker()() as s:
         s.add(db.Chat(user_id=ada, title="Chat"))
         s.commit()
+        source = versioning.temp_upload_path()
+        source.write_bytes(b"report text")
+        versioning.add_upload(s, ada, "report.pdf", source)
     assert client.delete(f"/v1/admin/users/{ada}").json() == {"deleted": True}
     with db.get_sessionmaker()() as s:
         assert s.get(db.User, ada) is None
         assert s.scalars(select(db.Chat)).all() == []
+    assert list(versioning.uploads_dir().iterdir()) == []
     assert log_entries()[-1][1:3] == ("delete_user", "ada@example.org")
     missing = client.delete(f"/v1/admin/users/{ada}")
     assert (missing.status_code, missing.json()) == (404, {"detail": "user_not_found"})

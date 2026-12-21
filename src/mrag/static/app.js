@@ -40,7 +40,7 @@ const el = {
 let chats = [];          // {id, title, updated_at} plus messages for guests
 let currentId = null;    // the open chat
 let guestLeft = config.guest_left;
-let pending = [];        // files attached to the next message
+let pending = [];        // files uploaded on this page, shown above the message box
 let busy = false;        // true while waiting for a reply
 let shown = 0;           // counts every switch of the open chat (see showChat)
 const removed = new Set(); // chats deleted on this page
@@ -82,7 +82,7 @@ function scrollDown() {
 // The text for an error code of the API (its "detail"), in the chosen language
 function errorText(code, status) {
   if (status === 422) return tr("err_invalid_input");
-  if (typeof code === "string" && config.t["err_" + code]) return tr("err_" + code, { n: config.guest_limit });
+  if (typeof code === "string" && config.t["err_" + code]) return tr("err_" + code, { n: config.guest_limit, mb: config.max_upload_mb });
   return tr("request_failed");
 }
 
@@ -510,7 +510,7 @@ function fileCard(file, removable) {
   const card = make("div", "file-card " + (file.status || "done"));
   const ext = extensionOf(file.name).replace(".", "").toUpperCase() || "FILE";
 
-  if (file.status === "uploading") {
+  if (file.status === "uploading" || file.status === "reading") {
     const icon = make("div", "file-icon");
     icon.appendChild(make("div", "spinner"));
     card.appendChild(icon);
@@ -522,19 +522,41 @@ function fileCard(file, removable) {
   info.appendChild(make("div", "file-name", file.name));
   let meta = file.size_label;
   if (file.status === "uploading") meta = tr("uploading");
+  if (file.status === "queued") meta = file.size_label + " - " + tr("file_queued");
+  if (file.status === "reading") meta = file.size_label + " - " + tr("file_reading");
   if (file.status === "error") meta = file.error;
   if (file.status === "done" && removable) meta = file.size_label + " - " + tr("ready");
   info.appendChild(make("div", "file-meta", meta));
   card.appendChild(info);
 
-  if (removable) {
+  // While the upload runs there is nothing to remove yet
+  if (removable && file.status !== "uploading") {
     const remove = make("button", "file-remove", "×");
     remove.type = "button";
     remove.title = tr("remove_file");
-    remove.addEventListener("click", () => {
-      pending = pending.filter((p) => p.id !== file.id);
+    // Every card of the deleted document goes, also a duplicate uploaded under another name
+    const drop = () => {
+      pending = pending.filter((p) => p.id !== file.id && (!file.document_id || p.document_id !== file.document_id));
       renderAttachments();
-      updateSend();
+    };
+    remove.addEventListener("click", () => {
+      // A refused upload is only taken off the page. A stored file is deleted on the server
+      // with all its versions, after the user confirms
+      if (!file.document_id) {
+        drop();
+        return;
+      }
+      askConfirm(tr("delete_file_title"), tr("delete_file_text", { name: file.name }), tr("delete"), async () => {
+        try {
+          await api("/v1/documents/" + encodeURIComponent(file.document_id), { method: "DELETE" });
+        } catch (err) {
+          if (err.status !== 404) {
+            showToast(err.message);
+            return;
+          }
+        }
+        drop();
+      });
     });
     card.appendChild(remove);
   }
@@ -690,11 +712,10 @@ async function sendMessage() {
 }
 
 function updateSend() {
+  // Answers do not use uploaded files yet, so only text can be sent
   const hasText = el.input.value.trim().length > 0;
-  const hasFiles = pending.some((f) => f.status === "done");
-  const uploading = pending.some((f) => f.status === "uploading");
   const blocked = isGuest && guestLeft <= 0;
-  el.sendBtn.disabled = busy || uploading || blocked || (!hasText && !hasFiles);
+  el.sendBtn.disabled = busy || blocked || !hasText;
 }
 
 function autoGrow() {
@@ -709,14 +730,80 @@ function renderAttachments() {
   for (const file of pending) el.attachments.appendChild(fileCard(file, true));
 }
 
+// The job states of the server as shown on a file card
+const JOB_STATE = { queued: "queued", parsing: "reading", indexing: "reading", done: "done", failed: "error" };
+let nextFileId = 0;
+let filesTimer = null;
+let toldAboutFiles = false;
+
 function addFiles(fileList) {
   if (isGuest) {
     showAuthModal("upload");
     return;
   }
-  // Reading files comes in a later version. Until then the paperclip and a dropped file
-  // show this note
-  showToast(tr("files_coming"));
+  const files = Array.from(fileList);
+  if (!files.length) return;
+  for (const file of files) uploadFile(file);
+  if (!toldAboutFiles) {
+    showToast(tr("files_not_used_yet"));
+    toldAboutFiles = true;
+  }
+}
+
+async function uploadFile(file) {
+  const card = { id: ++nextFileId, name: file.name, size_label: formatSize(file.size), status: "uploading" };
+  pending.push(card);
+  renderAttachments();
+  try {
+    // The body is the file itself. The server checks the size limit while it arrives
+    const upload = await api("/v1/documents?name=" + encodeURIComponent(file.name), {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+    card.document_id = upload.document_id;
+    // The stored name: a duplicate shows the document it already belongs to
+    card.name = upload.name;
+    card.status = "queued";
+    await refreshFiles();
+  } catch (err) {
+    card.status = "error";
+    card.error = err.message;
+  }
+  renderAttachments();
+  watchFiles();
+}
+
+// Reads the state of every shown file from the server
+async function refreshFiles() {
+  if (!pending.some((f) => f.document_id)) return;
+  let documents;
+  try {
+    documents = await api("/v1/documents");
+  } catch (err) {
+    return;   // tried again by the next check
+  }
+  const byId = new Map(documents.map((d) => [d.id, d]));
+  for (const card of pending) {
+    const found = card.document_id && byId.get(card.document_id);
+    if (!found) continue;
+    card.status = JOB_STATE[found.status] || "error";
+    card.error = card.status === "error" ? found.error || tr("file_failed") : "";
+  }
+  renderAttachments();
+}
+
+// Checks every few seconds while a file waits or is being read
+function watchFiles() {
+  if (filesTimer) return;
+  filesTimer = setInterval(async () => {
+    if (!pending.some((f) => f.status === "queued" || f.status === "reading")) {
+      clearInterval(filesTimer);
+      filesTimer = null;
+      return;
+    }
+    await refreshFiles();
+  }, 3000);
 }
 
 // ---------- Sidebar on small screens ----------

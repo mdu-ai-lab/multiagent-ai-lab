@@ -16,13 +16,13 @@ from importlib.metadata import version
 from typing import Annotated, Any, Literal
 
 import anyio
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, format_sse_event
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from mrag import admin, auth, db, harness, service, ui
+from mrag import admin, auth, db, harness, jobs, service, ui, versioning
 from mrag.harness.context import Turn
 
 # The name of each streamed event
@@ -340,6 +340,63 @@ def delete_all_chats(s: auth.DbSession, owner: ChatOwner) -> Deleted:
     return Deleted(deleted=deleted)
 
 
+# Uploaded documents of a logged-in user. The upload worker reads them in the background
+
+
+@app.post("/v1/documents", dependencies=SAME_SITE_ONLY)
+async def upload_document(
+    request: Request,
+    name: Annotated[str, Query(min_length=1, max_length=1000)],
+    s: auth.DbSession,
+    user: User,
+) -> versioning.Upload:
+    # The body is the file itself and the query gives its name. The file is written straight
+    # to the uploads folder and the size limit is checked while it arrives
+    limit = versioning.max_upload_bytes()
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise HTTPException(413, "file_too_large")
+    path = versioning.temp_upload_path()
+    try:
+        size = 0
+        async with await anyio.open_file(path, "wb") as file:
+            async for piece in request.stream():
+                size += len(piece)
+                if size > limit:
+                    raise HTTPException(413, "file_too_large")
+                await file.write(piece)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    try:
+        # add_upload takes over the file and removes it on any error
+        return await anyio.to_thread.run_sync(versioning.add_upload, s, user.id, name, path)
+    except versioning.UploadError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@app.get("/v1/documents")
+def list_documents(s: auth.DbSession, user: User) -> list[versioning.DocumentInfo]:
+    # Newest upload first, each with its newest version and the state of its job
+    return versioning.list_documents(s, user.id)
+
+
+@app.delete("/v1/documents/{document_id}", dependencies=SAME_SITE_ONLY, status_code=204)
+def delete_document(document_id: uuid.UUID, s: auth.DbSession, user: User) -> Response:
+    # Removes every version with its file
+    if not versioning.delete_document(s, user.id, document_id):
+        raise HTTPException(404, "document_not_found")
+    return Response(status_code=204)
+
+
+@app.get("/v1/jobs/{job_id}")
+def get_job(job_id: int, s: auth.DbSession, user: User) -> jobs.JobInfo:
+    info = jobs.job_info(s, user.id, job_id)
+    if info is None:
+        raise HTTPException(404, "job_not_found")
+    return info
+
+
 # The account of a logged-in user: the account menu and the settings of the chat page
 
 
@@ -403,11 +460,14 @@ def export_chats(s: auth.DbSession, user: User) -> JSONResponse:
 def delete_account(
     body: DeleteAccountRequest, request: Request, s: auth.DbSession, user: User
 ) -> JSONResponse:
+    # The uploaded files go after the rows. A crash in between leaves only files without a row,
+    # which the upload worker removes when it starts
     try:
-        service.delete_account(s, user, body.password)
+        files = service.delete_account(s, user, body.password)
     except auth.AccountError as error:
         raise HTTPException(400, error.code) from None
     s.commit()
+    versioning.remove_files(files)
     response = JSONResponse({"deleted": True})
     auth.clear_session_cookie(response, request)
     return response
@@ -475,10 +535,11 @@ def admin_reset_password(user_id: int, s: auth.DbSession, acting: Admin) -> dict
 @app.delete("/v1/admin/users/{user_id}", dependencies=SAME_SITE_ONLY)
 def admin_delete_user(user_id: int, s: auth.DbSession, acting: Admin) -> dict[str, bool]:
     try:
-        admin.delete_user(s, acting, user_id)
+        files = admin.delete_user(s, acting, user_id)
     except auth.AccountError as error:
         raise admin_error(error) from None
     s.commit()
+    versioning.remove_files(files)
     return {"deleted": True}
 
 

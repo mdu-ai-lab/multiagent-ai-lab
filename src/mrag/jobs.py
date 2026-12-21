@@ -16,7 +16,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, Update, select, update
 from sqlalchemy.orm import Session
 
-from mrag.db import Job, utcnow
+from mrag.db import DocumentVersion, Job, utcnow
 
 MAX_ATTEMPTS = 3
 # The worker sends a heartbeat much more often than this
@@ -30,6 +30,29 @@ class Claim:
     version_id: uuid.UUID
     token: uuid.UUID
     attempt: int
+
+
+@dataclass(frozen=True)
+class JobInfo:
+    id: int
+    document_id: uuid.UUID
+    version: int
+    status: str
+    error: str
+
+
+def job_info(s: Session, user_id: int, job_id: int) -> JobInfo | None:
+    # The state of one job for its owner. None for a job of another user, so nobody learns
+    # whether it exists
+    row = s.execute(
+        select(Job, DocumentVersion)
+        .join(DocumentVersion, DocumentVersion.id == Job.version_id)
+        .where(Job.id == job_id, DocumentVersion.user_id == user_id)
+    ).first()
+    if row is None:
+        return None
+    job, version = row
+    return JobInfo(job.id, version.document_id, version.number, job.status, job.error)
 
 
 def _rows(s: Session, statement: Update) -> int:

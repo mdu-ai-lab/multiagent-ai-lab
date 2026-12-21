@@ -1,6 +1,7 @@
 # Unit tests for the API and service.py with FastAPI's test client and a fake model, no
 # servers. The test client is not used as a context manager, so the start-up of the API
 # (tracing to MLflow) does not run here. Saved chats and guests: test_chats.py.
+# Uploads: the API side here, versions and duplicates in test_versioning.py.
 
 import json
 import re
@@ -13,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from mrag import api, auth, db, prompts, service, tracing
+from mrag import api, auth, config, db, prompts, service, tracing, versioning
 from mrag.api import app
 from mrag.config import PROJECT_ROOT, Settings
 from mrag.harness import loop
@@ -170,8 +171,11 @@ def test_the_documentation_lists_the_experimental_endpoints():
         "/v1/chat",
         "/v1/chats",
         "/v1/chats/{chat_id}",
+        "/v1/documents",
+        "/v1/documents/{document_id}",
         "/v1/feedback",
         "/v1/health",
+        "/v1/jobs/{job_id}",
         "/v1/me",
         "/v1/me/delete",
         "/v1/me/export",
@@ -237,3 +241,142 @@ def test_start_without_mlflow_turns_tracing_off(monkeypatch, caplog):
         assert "not traced" in caplog.text
     finally:
         tracing.setup(Settings(profile="ci"))
+
+
+# Uploaded documents. Each test stores its files in a temporary folder
+
+
+def upload(headers, name="report.pdf", content=b"report text"):
+    return client.post("/v1/documents", params={"name": name}, content=content, headers=headers)
+
+
+def stored_files():
+    return list(versioning.uploads_dir().iterdir())
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_an_upload_is_stored_listed_and_has_a_job(member):
+    response = upload(member)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["outcome"], body["number"]) == ("new", 1)
+    assert client.get(f"/v1/jobs/{body['job_id']}").json() == {
+        "id": body["job_id"],
+        "document_id": body["document_id"],
+        "version": 1,
+        "status": "queued",
+        "error": "",
+    }
+    listed = client.get("/v1/documents").json()
+    assert [(d["id"], d["name"], d["size_bytes"], d["status"]) for d in listed] == [
+        (body["document_id"], "report.pdf", len(b"report text"), "queued")
+    ]
+    assert len(stored_files()) == 1
+    # The same bytes under another name belong to the stored document and carry its name
+    again = upload(member, name="copy.pdf").json()
+    assert (again["outcome"], again["document_id"], again["name"]) == (
+        "duplicate",
+        body["document_id"],
+        "report.pdf",
+    )
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_a_failed_file_uploaded_again_is_read_again(member):
+    first = upload(member).json()
+    with db.get_sessionmaker()() as s:
+        job = s.get(db.Job, first["job_id"])
+        job.status, job.error = "failed", "The file could not be processed."
+        s.commit()
+
+    again = upload(member).json()
+
+    assert (again["outcome"], again["job_id"]) == ("retry", first["job_id"])
+    assert client.get(f"/v1/jobs/{first['job_id']}").json()["status"] == "queued"
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_uploads_are_refused_without_login_or_token(member):
+    no_token = client.post("/v1/documents", params={"name": "a.pdf"}, content=b"x")
+    assert no_token.json() == {"detail": "forged_request"}
+    client.cookies.clear()
+    # Without a session there is no token to match either
+    assert upload(member).json() == {"detail": "forged_request"}
+    assert client.get("/v1/documents").json() == {"detail": "login_required"}
+    assert client.get("/v1/jobs/1").json() == {"detail": "login_required"}
+    assert stored_files() == []
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_too_large_empty_and_nameless_uploads_are_refused(member, monkeypatch):
+    monkeypatch.setenv("MRAG_MAX_UPLOAD_MB", "1")
+    config.get_settings.cache_clear()
+    big = b"x" * (1024 * 1024 + 1)
+
+    def pieces():
+        # Sent without a length up front, so the limit is checked while the file arrives
+        yield big[:1024]
+        yield big[1024:]
+
+    # A file whose stated length is too large is refused before anything is written
+    temp_files = []
+    real_temp_path = versioning.temp_upload_path
+    monkeypatch.setattr(
+        versioning, "temp_upload_path", lambda: temp_files.append(1) or real_temp_path()
+    )
+    declared = upload(member, content=big)
+    assert temp_files == []
+    streamed = client.post("/v1/documents", params={"name": "a"}, content=pieces(), headers=member)
+    assert temp_files == [1]
+    # 413: stopped while the file arrived. 400: refused after it was written
+    for response, status, code in (
+        (declared, 413, "file_too_large"),
+        (streamed, 413, "file_too_large"),
+        (upload(member, content=b""), 400, "file_empty"),
+        (upload(member, name="../"), 400, "file_name_missing"),
+    ):
+        assert (response.status_code, response.json()) == (status, {"detail": code})
+    assert client.post("/v1/documents", content=b"x", headers=member).status_code == 422
+    assert stored_files() == []
+    assert client.get("/v1/documents").json() == []
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_nobody_sees_or_deletes_the_documents_of_another_user(member):
+    mine = upload(member).json()
+    with db.get_sessionmaker()() as s:
+        other = auth.create_user(s, "bob@example.org", "Bob", "correct horse battery staple")
+        token, row = auth.start_session(s, other)
+        bob = {auth.CSRF_HEADER: row.csrf_token}
+        s.commit()
+    client.cookies.set(auth.COOKIE, token)
+
+    assert client.get("/v1/documents").json() == []
+    assert client.get(f"/v1/jobs/{mine['job_id']}").json() == {"detail": "job_not_found"}
+    deleted = client.delete(f"/v1/documents/{mine['document_id']}", headers=bob)
+    assert deleted.json() == {"detail": "document_not_found"}
+    assert len(stored_files()) == 1
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_a_deleted_document_is_gone_with_all_versions_and_files(member):
+    first = upload(member, content=b"version 1").json()
+    upload(member, content=b"version 2")
+
+    response = client.delete(f"/v1/documents/{first['document_id']}", headers=member)
+
+    assert response.status_code == 204
+    assert client.get("/v1/documents").json() == []
+    assert client.get(f"/v1/jobs/{first['job_id']}").status_code == 404
+    assert stored_files() == []
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_a_deleted_account_takes_its_stored_files_along(member):
+    upload(member)
+    response = client.post(
+        "/v1/me/delete", json={"password": "correct horse battery staple"}, headers=member
+    )
+    assert response.json() == {"deleted": True}
+    assert stored_files() == []

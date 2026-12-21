@@ -18,6 +18,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mrag import admin, auth, db, service
+from mrag.config import get_settings
 from mrag.translations import LANGUAGES, TEXT, translator
 
 HERE = Path(__file__).resolve().parent
@@ -187,6 +188,7 @@ class Visit:
             "guest_left": 0 if user else guest_left,
             "signup_open": self.options["signup_open"],
             "max_message_length": MAX_MESSAGE_LENGTH,
+            "max_upload_mb": get_settings().max_upload_mb,
             **(config_extra or {}),
         }
         context = {

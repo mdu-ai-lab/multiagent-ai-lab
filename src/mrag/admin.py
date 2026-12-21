@@ -13,12 +13,13 @@ import json
 import secrets
 import sys
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from mrag import auth, db
+from mrag import auth, db, versioning
 from mrag.translations import TEXT
 
 # Used while an admin has not changed a setting: guest mode and sign-up start on, as in the
@@ -191,13 +192,16 @@ def reset_password(s: Session, admin: db.User, user_id: int) -> str:
     return password
 
 
-def delete_user(s: Session, admin: db.User, user_id: int) -> None:
-    # Sessions, chats and messages go with the account (the database deletes them)
+def delete_user(s: Session, admin: db.User, user_id: int) -> list[Path]:
+    # Sessions, chats, messages and uploaded documents go with the account (the database
+    # deletes them). Returns the stored files to remove after the commit
     user = other_user(s, admin, user_id)
     if user.role == "admin" and not user.blocked and active_admins(s) <= 1:
         raise auth.AccountError("last_admin")
     log(s, admin, "delete_user", user.email)
+    files = versioning.delete_versions(s, db.DocumentVersion.user_id == user.id)
     s.delete(user)
+    return files
 
 
 def feedback_list(s: Session) -> list[dict[str, Any]]:

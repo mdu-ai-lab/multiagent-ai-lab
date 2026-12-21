@@ -13,12 +13,13 @@ from datetime import datetime
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.orm import Session
 
-from mrag import admin, auth, db, harness, tracing
+from mrag import admin, auth, db, harness, tracing, versioning
 from mrag.config import get_settings
 from mrag.harness import memory
 from mrag.harness.context import Turn
@@ -369,9 +370,10 @@ def export_chats(s: Session, user: db.User) -> dict[str, Any]:
     }
 
 
-def delete_account(s: Session, user: db.User, password: str) -> None:
-    # Needs the password. The last active admin cannot go. Sessions, chats and messages go
-    # with the account (the database deletes them)
+def delete_account(s: Session, user: db.User, password: str) -> list[Path]:
+    # Needs the password. The last active admin cannot go. Sessions, chats, messages and
+    # uploaded documents go with the account (the database deletes them). Returns the stored
+    # files to remove after the commit
     if not auth.verify_password(user.password_hash, password):
         raise auth.AccountError("password_wrong")
     if user.role == "admin":
@@ -380,7 +382,9 @@ def delete_account(s: Session, user: db.User, password: str) -> None:
         )
         if (admins or 0) <= 1:
             raise auth.AccountError("last_admin")
+    files = versioning.delete_versions(s, db.DocumentVersion.user_id == user.id)
     s.delete(user)
+    return files
 
 
 def add_feedback(s: Session, user: db.User, kind: str, message: str) -> None:

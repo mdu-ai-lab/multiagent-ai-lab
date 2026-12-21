@@ -1,6 +1,7 @@
 # Uploaded files and their versions. A file is known by the SHA-256 of its bytes: the same
 # bytes again from the same user are a duplicate and are not stored twice. The same name with
-# other bytes is a new version of that document. Older versions are kept.
+# other bytes is a new version of that document. Older versions are kept. The same bytes again
+# after reading them failed start that job again.
 # Files live in <data_dir>/uploads/ under the version's random ID, never under the uploaded
 # name. The file is put in place before its row is saved and deleted after its row is gone,
 # so a crash can leave a file without a row (remove_orphan_files cleans those up) but never
@@ -13,11 +14,11 @@ import tempfile
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,18 +32,37 @@ _SUFFIX = re.compile(r"\.[a-z0-9]{1,10}")
 
 
 class UploadError(ValueError):
-    # The message is shown to the user
+    # The message is an error code. The chat page shows its text (err_<code> in translations.py)
     pass
 
 
 @dataclass(frozen=True)
 class Upload:
-    outcome: Literal["new", "new_version", "duplicate"]
+    outcome: Literal["new", "new_version", "duplicate", "retry"]
     document_id: uuid.UUID
+    # The stored name. A duplicate has the name of the document it already belongs to
+    name: str
     version_id: uuid.UUID
     number: int
     # Empty for a duplicate, which needs no new work
     job_id: int | None
+
+
+@dataclass(frozen=True)
+class DocumentInfo:
+    id: uuid.UUID
+    name: str
+    # The newest version and the state of its job
+    version: int
+    size_bytes: int
+    uploaded_at: datetime
+    job_id: int
+    status: str
+    error: str
+
+
+def max_upload_bytes() -> int:
+    return get_settings().max_upload_mb * 1024 * 1024
 
 
 def uploads_dir() -> Path:
@@ -77,7 +97,7 @@ def clean_name(name: str) -> str:
     name = name.replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(c for c in name if c.isprintable()).strip()
     if name in {"", ".", ".."}:
-        raise UploadError("The file needs a name.")
+        raise UploadError("file_name_missing")
     return name[:255]
 
 
@@ -93,10 +113,9 @@ def add_upload(s: Session, user_id: int, name: str, source: Path) -> Upload:
         name = clean_name(name)
         size = source.stat().st_size
         if size == 0:
-            raise UploadError("The file is empty.")
-        limit = get_settings().max_upload_mb
-        if size > limit * 1024 * 1024:
-            raise UploadError(f"The file is larger than {limit} MB.")
+            raise UploadError("file_empty")
+        if size > max_upload_bytes():
+            raise UploadError("file_too_large")
         sha256 = fingerprint(source)
         # Another upload of the same user with the same bytes or name can save its rows first,
         # or the document can be deleted at the same moment. The database then refuses ours and
@@ -125,7 +144,7 @@ def _find_same(s: Session, user_id: int, sha256: str) -> DocumentVersion | None:
 def _save(s: Session, user_id: int, name: str, sha256: str, size: int, source: Path) -> Upload:
     same = _find_same(s, user_id, sha256)
     if same is not None:
-        return Upload("duplicate", same.document_id, same.id, same.number, None)
+        return _duplicate(s, same, source)
 
     document = s.scalars(
         select(Document).where(Document.user_id == user_id, Document.name == name)
@@ -166,7 +185,89 @@ def _save(s: Session, user_id: int, name: str, sha256: str, size: int, source: P
         s.rollback()
         path.unlink(missing_ok=True)
         raise
-    return Upload(outcome, document.id, version.id, number, job.id)
+    return Upload(outcome, document.id, name, version.id, number, job.id)
+
+
+def _duplicate(s: Session, same: DocumentVersion, source: Path) -> Upload:
+    # The same bytes again. When reading them failed, the job starts again from the beginning.
+    # The new copy replaces the stored file, in case that file was the problem
+    name = s.scalars(select(Document.name).where(Document.id == same.document_id)).one()
+    job_id = s.scalar(
+        update(Job)
+        .where(Job.version_id == same.id, Job.status == "failed")
+        .values(
+            status="queued",
+            error="",
+            attempts=0,
+            claim_token=None,
+            started_at=None,
+            heartbeat_at=None,
+            finished_at=None,
+        )
+        .returning(Job.id)
+        .execution_options(synchronize_session=False)
+    )
+    if job_id is None:
+        return Upload("duplicate", same.document_id, name, same.id, same.number, None)
+    try:
+        os.replace(source, stored_path(same))
+        s.commit()
+    except BaseException:
+        s.rollback()
+        raise
+    return Upload("retry", same.document_id, name, same.id, same.number, job_id)
+
+
+def list_documents(s: Session, user_id: int) -> list[DocumentInfo]:
+    # The user's documents, newest upload first, each with its newest version
+    newest = (
+        select(DocumentVersion.document_id, func.max(DocumentVersion.number).label("number"))
+        .where(DocumentVersion.user_id == user_id)
+        .group_by(DocumentVersion.document_id)
+        .subquery()
+    )
+    rows = s.execute(
+        select(Document, DocumentVersion, Job)
+        .join(newest, newest.c.document_id == Document.id)
+        .join(
+            DocumentVersion,
+            (DocumentVersion.document_id == Document.id)
+            & (DocumentVersion.number == newest.c.number),
+        )
+        .join(Job, Job.version_id == DocumentVersion.id)
+        .order_by(DocumentVersion.created_at.desc(), Document.name)
+    ).all()
+    return [
+        DocumentInfo(
+            id=document.id,
+            name=document.name,
+            version=version.number,
+            size_bytes=version.size_bytes,
+            uploaded_at=version.created_at,
+            job_id=job.id,
+            status=job.status,
+            error=job.error,
+        )
+        for document, version, job in rows
+    ]
+
+
+def delete_versions(s: Session, which: ColumnElement[bool]) -> list[Path]:
+    # Deletes the versions (and their jobs) in the open transaction and returns the files to
+    # remove after the commit. The delete takes the write lock before the rows are read, so an
+    # upload that ends at the same time is either in this list or stored after the commit
+    rows = s.execute(
+        delete(DocumentVersion)
+        .where(which)
+        .returning(DocumentVersion.id, DocumentVersion.suffix)
+        .execution_options(synchronize_session=False)
+    ).all()
+    return [uploads_dir() / f"{version_id}{suffix}" for version_id, suffix in rows]
+
+
+def remove_files(paths: list[Path]) -> None:
+    for path in paths:
+        path.unlink(missing_ok=True)
 
 
 def delete_document(s: Session, user_id: int, document_id: uuid.UUID) -> bool:
@@ -175,15 +276,10 @@ def delete_document(s: Session, user_id: int, document_id: uuid.UUID) -> bool:
     document = s.get(Document, document_id)
     if document is None or document.user_id != user_id:
         return False
-    versions = s.scalars(
-        select(DocumentVersion).where(DocumentVersion.document_id == document_id)
-    ).all()
-    paths = [stored_path(v) for v in versions]
-    # The versions and jobs go with the document (ON DELETE CASCADE)
+    paths = delete_versions(s, DocumentVersion.document_id == document_id)
     s.delete(document)
     s.commit()
-    for path in paths:
-        path.unlink(missing_ok=True)
+    remove_files(paths)
     return True
 
 
