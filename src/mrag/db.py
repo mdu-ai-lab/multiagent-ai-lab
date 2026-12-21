@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     create_engine,
     event,
 )
@@ -188,6 +189,72 @@ class GuestDay(Base):
 
     day: Mapped[date] = mapped_column(primary_key=True)
     messages: Mapped[int] = mapped_column(default=0)
+
+
+class Document(Base):
+    # An uploaded file of a logged-in user. Its contents live in its versions (versioning.py)
+    __tablename__ = "documents"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # The uploaded file name, cleaned. It is only shown, never used as a path
+    name: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class DocumentVersion(Base):
+    # One upload of a document. The newest version has the highest number. Older versions
+    # are kept. The file lives in <data_dir>/uploads/<id><suffix>
+    __tablename__ = "document_versions"
+    __table_args__ = (
+        UniqueConstraint("document_id", "number"),
+        # The same bytes are stored once per user, even when two uploads arrive together
+        UniqueConstraint("user_id", "sha256"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    # The document's owner again, so the database itself can enforce the rule above
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    number: Mapped[int]
+    sha256: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int]
+    # The file ending of the upload (for example ".pdf"), empty when it had none
+    suffix: Mapped[str] = mapped_column(String(11))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class Job(Base):
+    # The background work for one version (jobs.py). The worker sends a heartbeat while it
+    # works, so a job of a crashed worker can be found and started again
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'parsing', 'indexing', 'done', 'failed')", name="status"
+        ),
+        Index("ix_jobs_status_id", "status", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("document_versions.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[str] = mapped_column(String(10), default="queued")
+    # The reason shown to the user when the job failed
+    error: Mapped[str] = mapped_column(Text, default="")
+    # How often a worker started this job. Limited, so a file that crashes the worker
+    # cannot keep it busy forever
+    attempts: Mapped[int] = mapped_column(default=0)
+    # A new random value each time a worker takes the job. Only the worker holding it may
+    # change the job, even when the job ID is used again after a delete
+    claim_token: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 def _set_sqlite_pragmas(dbapi_connection: Any, connection_record: Any) -> None:

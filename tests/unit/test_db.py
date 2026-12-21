@@ -18,7 +18,10 @@ TABLES = {
     "app_settings",
     "audit_log",
     "chats",
+    "document_versions",
+    "documents",
     "feedback",
+    "jobs",
     "guest_daily",
     "messages",
     "sessions",
@@ -81,6 +84,28 @@ def test_deleting_a_user_deletes_their_sessions_chats_and_messages(session):
     assert session.scalars(select(db.AuditEntry.admin_id)).one() is None
 
 
+def test_deleting_a_user_deletes_their_documents_versions_and_jobs(session):
+    user = add_user(session)
+    document = db.Document(id=uuid.uuid4(), user_id=user.id, name="report.pdf")
+    version = db.DocumentVersion(
+        id=uuid.uuid4(),
+        document_id=document.id,
+        user_id=user.id,
+        number=1,
+        sha256="a" * 64,
+        size_bytes=10,
+        suffix=".pdf",
+    )
+    session.add_all([document, version, db.Job(version_id=version.id)])
+    session.commit()
+
+    session.delete(user)
+    session.commit()
+
+    for table in (db.Document, db.DocumentVersion, db.Job):
+        assert session.scalars(select(table)).all() == []
+
+
 def test_deleting_a_guest_session_deletes_its_chats(session):
     guest = add_session(session, None)
     chat = db.Chat(session_id=guest.id, title="Guest chat")
@@ -114,6 +139,7 @@ def test_a_chat_needs_exactly_one_owner(session, owners):
     [
         (lambda: db.User(email="x@example.org", name="X", password_hash="h", role="root"), "role"),
         (lambda: db.Feedback(kind="praise", message="Nice"), "kind"),
+        (lambda: db.Job(version_id=uuid.uuid4(), status="waiting"), "status"),
     ],
 )
 def test_the_database_refuses_unknown_values(session, row, check):
