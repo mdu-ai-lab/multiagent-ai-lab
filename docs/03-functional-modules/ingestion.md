@@ -20,7 +20,7 @@
 | Models and tools | Docling, OCR engine (chosen in 3.3) |
 | Data entities | User, collection, document, document version, element, job |
 | API endpoints | POST /v1/documents, GET /v1/documents, DELETE /v1/documents/{document_id}, GET /v1/jobs/{job_id} (see the [endpoint catalog](../06-api/endpoint-catalog.md)) |
-| Input validation | 50 MB max (MRAG_MAX_UPLOAD_MB), checked before and while the file arrives. The file type check by content and the 1,000 page limit come with parsing (3.2) (NFR-SEC-004) |
+| Input validation | 50 MB max (MRAG_MAX_UPLOAD_MB), checked before and while the file arrives. The file type is checked by content at upload. A PDF with more than 1,000 pages (MRAG_MAX_PAGES) is refused before reading (NFR-SEC-004) |
 | Expected outputs | Elements with page, heading path and box. Page images |
 | Error conditions | Unsupported type, parse failure, OCR failure, crash mid-job |
 | Events and notifications | Job status changes |
@@ -29,5 +29,5 @@
 | Acceptance criteria | AT-3.1 to AT-3.5 |
 | Plan and paper references | Phase 3 [Chakravorty, Sec 7.3.1, p. 22]; [Journal, Sec 4.1, p. 9] |
 | Permissions | See [role permission matrix](../02-users-and-permissions/role-permission-matrix.md) |
-| Current implementation status | Partly implemented: upload, versions, duplicates, delete, the job queue and the worker (3.1). Parsing, OCR and records come in 3.2 to 3.4 |
-| Known gaps | The worker command and real parsing come in 3.2. Failure reasons from the worker are English only until 3.2 |
+| Current implementation status | Partly implemented: upload, versions, duplicates, delete, the job queue and the worker (3.1). Reading every file type with Docling into one common format (parse.py, 3.2). The OCR choice and the rich records come in 3.3 and 3.4 |
+| Known gaps | Parts have a page but no heading path or position box yet (3.4). No page images yet (3.4). The OCR engine is not chosen by measurement yet (3.3). The demo cannot read files yet (it comes at the end of Phase 3 with public sample documents, D57) |

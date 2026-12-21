@@ -2,6 +2,66 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 21 December 2026: step 3.2
+
+| Item | State |
+|---|---|
+| 3.2 Parse every file type | Done. AT-3.2 passed. AT-3.1 passed again with real parsing |
+| Worker command (make worker) | Done |
+| Demo feature for reading files (rule A) | Not done. Required at the end of Phase 3 before the merge to main, with public sample documents only (D57) |
+| Docs for 3.2 | Done |
+
+- Files: src/mrag/parse.py (new), src/mrag/db.py (table parsed_versions),
+  migrations/versions/30a9260385f5_parsed_versions.py, src/mrag/worker.py (read_file, main),
+  src/mrag/jobs.py, src/mrag/versioning.py (type check at upload), src/mrag/config.py
+  (max_pages), src/mrag/ui.py, src/mrag/static/app.js, src/mrag/translations.py, Makefile
+  (worker), pyproject.toml and uv.lock (package group ingest with Docling 2.159.0, the marker
+  docling), tests/integration/test_parse_docling.py (new) and the tests test_db.py,
+  test_jobs.py, test_versioning.py, test_worker.py, test_api.py, test_admin_panel.py,
+  test_chat_page.py and test_ui.py.
+- Docling and its 48 new packages are in the group ingest (uv sync --group ingest). No existing
+  package changed. Every new package was released at least 7 days before. CI does not install
+  the group, so the CI workflow did not change.
+- Models on the SSD: the layout model (docling-layout-heron at commit 8f39ad3c, 172 MB) and
+  the table model (docling-models v2.3.0, 358 MB) in HF_HOME. The RapidOCR files (PP-OCRv6 small
+  for torch, about 32 MB) in .venv/lib/python3.12/site-packages/rapidocr/models. The SHA-256 of
+  the 3 model files matched the values in rapidocr/default_models.yaml before they were loaded.
+  The dictionary file has no published checksum. A new install of
+  the rapidocr package removes them and RapidOCR downloads them again on first use.
+- AT-3.2: tests/integration/test_parse_docling.py makes a sample file of each type with known
+  content and reads it with Docling: Word (heading, text, list, table), PowerPoint (two slides as
+  pages), Excel and CSV (table cells), HTML and Markdown (heading, text, list, table), text
+  (paragraphs), PDF (text on pages 1 and 2) and PNG and JPG (OCR). Self-made samples replace
+  Docling's sample files, because their content is known exactly and no licence question
+  arises.
+- AT-3.1 with real parsing: a worker is killed as soon as Docling's layout model gets the first
+  pages of a 40-page PDF. Nothing is saved. A new worker, started at once, reads the file with
+  attempt 2 and pages 1 and 40 are in the result.
+- Test results on 21 December 2026 before the commit: 805 unit tests passed on the Mac. The 14
+  Docling tests passed (40 seconds). The 28 Mac tests passed with llama-swap and MLflow (before
+  the last fixes, which they do not use). CI not run yet. The device Docling used (by its code
+  MPS on this Mac) was not measured.
+- Problems found and fixed before the commit: a file read only in part would have been shown
+  as ready (it now fails with its own reason), a PDF or a plain zip archive under a text or
+  Office ending passed the type check (the check now reads the content and the archive's list
+  of parts) and UTF-16 text was refused (now accepted). The restart test now proves that
+  Docling was reading pages when the worker was killed. A worker started in a terminal without
+  HF_HOME would have downloaded Docling's models into the home folder (it now takes HF_HOME from
+  .env and refuses to start when HF_HOME is not set, when its folder is missing or when another
+  Hugging Face cache setting such as HF_HUB_CACHE points outside it). A damaged, encrypted or unusually packed Office archive
+  caused a server error at upload (it is now refused as an unsupported file).
+- Known limits: parts have a page but no heading path or box yet (3.4). The OCR engine and
+  language are set but not measured yet (3.3). Files without pages (Word, CSV, HTML, Markdown
+  and text) are saved with 0 pages. Docling counts each Excel sheet and each slide as a page.
+- The app database on the Mac is still at d566b5bd752c. Before make api or make worker: uv run
+  alembic upgrade head (adds the tables of 3.1 and 3.2).
+
+### Exact next step
+
+1. Step 3.3: run scanned pages (CORD receipts and scanned test pages) through each OCR option,
+   measure character error rate and time per page and set the best engine in config. Heavy
+   runs only after a warning.
+
 ## Session 21 December 2026: step 3.1
 
 | Item | State |

@@ -26,10 +26,10 @@ The endpoints below exist in src/mrag/api.py (WORK_PLAN.md D45, D49). They are e
 | PATCH | /v1/chats/{chat_id} | New title of 1 to 80 characters | Login or a guest session while guest mode is on. Token | 1.10 | Implemented (experimental) |
 | DELETE | /v1/chats/{chat_id} | Delete one chat with its messages | Login or a guest session while guest mode is on. Token | 1.10 | Implemented (experimental) |
 | DELETE | /v1/chats | Delete all chats of the caller | Login or a guest session while guest mode is on. Token | 1.10 | Implemented (experimental) |
-| POST | /v1/documents | Upload a file: the body is the file, the query gives its name. Up to 50 MB (MRAG_MAX_UPLOAD_MB). Answers new, new_version, duplicate or retry with the document, its stored name, the version and the job | Login. Token | 3.1 | Implemented (experimental) |
+| POST | /v1/documents | Upload a file: the body is the file, the query gives its name. Up to 50 MB (MRAG_MAX_UPLOAD_MB). Only the supported types, checked by content (file_type_unsupported otherwise). Answers new, new_version, duplicate or retry with the document, its stored name, the version and the job | Login. Token | 3.1, 3.2 | Implemented (experimental) |
 | GET | /v1/documents | The caller's documents, newest upload first, each with its newest version and the state of its job | Login | 3.1 | Implemented (experimental) |
 | DELETE | /v1/documents/{document_id} | Delete a document with all its versions, jobs and files | Login. Token | 3.1 | Implemented (experimental) |
-| GET | /v1/jobs/{job_id} | The state of one job: queued, parsing, indexing, done or failed with the reason | Login | 3.1 | Implemented (experimental) |
+| GET | /v1/jobs/{job_id} | The state of one job: queued, parsing, indexing, done or failed with a reason code (for example file_unreadable) | Login | 3.1, 3.2 | Implemented (experimental) |
 | PATCH | /v1/me | Change the own name. Answers the new name and initials | Login. Token | 1.10 | Implemented (experimental) |
 | PATCH | /v1/me/preferences | Theme, language, Enter sends, example questions and the hidden sidebar | Login. Token | 1.10 | Implemented (experimental) |
 | POST | /v1/me/password | Change the password. Other logins end and this browser gets a new session | Login. Token | 1.10 | Implemented (experimental) |

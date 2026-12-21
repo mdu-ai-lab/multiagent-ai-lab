@@ -32,7 +32,7 @@ Numbers come from the done-when tests in WORK_PLAN.md v1.10. They are starting t
 | NFR-SEC-001 | File and web text never act as instructions or trigger tools | 7.6, 12.1 | Not implemented |
 | NFR-SEC-002 | Code runs only in a sandbox without network and with resource limits | 11.2 | Not implemented |
 | NFR-SEC-003 | Zero cross-user access leaks | 12.4 | Not implemented |
-| NFR-SEC-004 | Input limits: 50 MB per file, 1,000 pages, type checked by content, question length, request rate | 12.4 | Not implemented |
+| NFR-SEC-004 | Input limits: 50 MB per file, 1,000 pages, type checked by content, question length, request rate | 12.4 | Implemented verification incomplete (file size, pages and type by content in src/mrag/versioning.py and src/mrag/parse.py. Question length and request rate in 12.4) |
 | NFR-SEC-005 | Secrets never in Git or Google Drive | Section 6.4 | Partially implemented (.env ignored by Git, login token files left out of the backup. The GPU notebooks need no token because the repo and the models are public. A token that is ever needed comes from Kaggle Secrets or Colab Secrets) |
 | NFR-SEC-006 | Personal data masked in traces, logs, MLflow and exports | 12.3 | Not implemented |
 | NFR-SEC-007 | Dependency and secret scanning on every push | 1.4 | Implemented (pip-audit on the three lock files in CI. Three setuptools advisories that cannot affect the vLLM environment are accepted for its lock only, with the reasons in ci.yml. A unit test fails once the lock has the setuptools that fixes one of them, so that exception must then be removed. GitHub's secret scanning with push protection, Dependabot alerts and security updates. Push protection not tested with a real secret) |

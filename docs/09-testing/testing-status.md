@@ -12,12 +12,14 @@
 
 | Category | Count |
 |---|---|
-| Tests that exist | 797 |
-| Tests inspected (latest recorded) | 797 |
-| Tests executed (latest recorded run of each suite) | 793 |
-| Tests passed (latest recorded run of each suite) | 793 |
+| Tests that exist | 853 |
+| Tests inspected (latest recorded) | 853 |
+| Tests executed (latest recorded run of each suite) | 849 |
+| Tests passed (latest recorded run of each suite) | 849 |
 | Tests failed | 0 |
 | Tests missing | All other planned tests (see test plan) |
+
+On 21 December 2026 on phase-3 after step 3.2 (before the commit): 853 tests exist. 847 passed in this round on the Mac: 805 unit tests, the 14 Docling tests with uv run --group ingest pytest -m docling and Docling's models (a sample file of each type, the type and page checks and the kill-and-restart test with real reading) and the 28 Mac tests with the model server and MLflow. The 28 Mac tests ran before the last fixes in parse.py and worker.py, which they do not use. The table counts the latest run of each suite, so it also holds the 2 CI model tests (last passed 21 December 2026 in CI). The 4 transformers tests were not run again (last passed 5 December 2026).
 
 On 21 December 2026 at f418bb1 (phase-3 after step 3.1): 797 tests exist. 763 unit tests passed on the Mac and in CI. The 28 Mac tests passed on the Mac with the model server and MLflow. The 2 CI model tests passed in CI. The file with the 4 transformers tests is skipped without the demo packages. They were not run again (last passed 5 December 2026).
 
