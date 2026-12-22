@@ -15,7 +15,7 @@
 | M-0 | Phase 0: Foundations on the Mac | Version tag at phase end (1.1) | Done (v0.0.0) |
 | M-1 | Phase 1: MLOps, API and live delivery base | Version tag at phase end (1.1) | Done (v0.1.0) |
 | M-2 | Phase 2: Evaluation base | Version tag at phase end (1.1) | Done (v0.2.0) |
-| M-3 | Phase 3: Ingestion | Version tag at phase end (1.1) | In progress (3.1 and 3.2 done) |
+| M-3 | Phase 3: Ingestion | Version tag at phase end (1.1) | In progress (3.1 to 3.3 done) |
 | M-4 | Phase 4: Charts and figures | Version tag at phase end (1.1) | Not started |
 | M-5 | Phase 5: Retrieval | Version tag at phase end (1.1) | Not started |
 | M-6 | Phase 6: Grounded answers | Version tag at phase end (1.1) | Not started |

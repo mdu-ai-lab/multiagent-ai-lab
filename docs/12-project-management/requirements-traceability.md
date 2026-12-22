@@ -19,7 +19,7 @@ Components, entities and APIs per requirement are listed in each module document
 | FR-CHAT-003 | [agents-and-memory](../03-functional-modules/agents-and-memory.md) | AT-7.5 | Not implemented |
 | FR-ING-001 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.2 | Implemented (src/mrag/parse.py, src/mrag/worker.py) |
 | FR-ING-002 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.1 | Implemented (src/mrag/jobs.py, src/mrag/worker.py) |
-| FR-ING-003 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.3 | Not implemented |
+| FR-ING-003 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.3 | Implemented (src/mrag/parse.py, src/mrag/config.py, benchmarks/ocr_test.py) |
 | FR-ING-004 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.4 | Not implemented |
 | FR-ING-005 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.5 | Implemented verification incomplete (src/mrag/versioning.py. Hiding old chunks from search comes with search in Phase 5) |
 | FR-ING-006 | [ingestion](../03-functional-modules/ingestion.md) | AT-3.2 | Implemented (src/mrag/parse.py, src/mrag/versioning.py) |

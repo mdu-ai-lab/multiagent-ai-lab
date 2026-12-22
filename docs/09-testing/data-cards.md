@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Source, licence, size, content and use of every public evaluation dataset |
 | Status | Proposed |
-| Last updated | 2026-11-20 |
+| Last updated | 2026-12-22 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [Test plan](../09-testing/test-plan.md), [configs/eval/datasets.yaml](../../configs/eval/datasets.yaml) |
 
@@ -198,10 +198,22 @@
 | Licence | CC BY 4.0 (Språkbanken) |
 | Files | SuperLim-2.0.5.zip (67.5 MB). Only its swefaq folder is used. The archive also holds the other SuperLim tasks, which are not used. Its swedn folder holds only a documentation sheet and a table of statistics, no articles. The older swefaq.zip is not used, because it still bundles the SweDN articles that were withdrawn at the request of their copyright holder |
 | Content | Dev: 110 and test: 109 Swedish questions in 10 categories each. Each question comes with all answers of its category (a median of 13 to 14) and the index of the right one. The questions and answers come from the FAQs of Swedish authorities such as Försäkringskassan and 1177 (9 sources, documentation sheet) |
-| Use | Search and answer matching in Swedish (steps 5.3, 5.5) |
+| Use | Search and answer matching in Swedish (steps 5.3, 5.5). The answers of the train split are the text of the Swedish OCR pages (step 3.3) |
 | Pool for 2.2 | Dev and test (the official split keeps the categories apart) |
 | Official scorer | The documentation sheet names Krippendorff's pseudoalpha, computed from the accuracy |
 | Limits | Small: 109 test questions give wide confidence intervals. Its files are a little smaller than those in the older swefaq.zip. The difference was not checked |
+
+## Swedish OCR pages (made for the OCR test)
+
+| Item | Detail |
+|---|---|
+| Source | Made by benchmarks/ocr_test.py (pages) from the distinct answers of SweFAQ's train split, in file order |
+| Licence | CC BY 4.0, as SweFAQ |
+| Files | 20 PNG pages in data/ocr-test (not in Git), listed with their true text in pages.jsonl. A copy of the 120 OCR pages is a private Kaggle dataset for the vision model |
+| Content | 20 A4 pages at 200 dots per inch with about 11.5 point text, 57,459 characters in all. Even pages in Times New Roman and odd pages in Arial. Each page is tilted slightly, blurred, given noise and saved as JPEG at a quality of 40 to 60 to look scanned (seed 20261221) |
+| Use | OCR in Swedish (step 3.3), scored apart from the CORD receipts |
+| Official scorer | None. Character error rate comes from eval_metrics.py |
+| Limits | Synthetic: clean single-column text in two fonts with made-up scan damage. Real scans with stamps, handwriting, tables or several columns are not covered |
 
 ## FLEURS (Swedish part, dev and test)
 

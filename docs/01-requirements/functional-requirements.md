@@ -19,7 +19,7 @@ All requirements come from WORK_PLAN.md v1.10. They are proposed until the group
 | FR-CHAT-003 | Chat memory per thread. Follow-up questions are rewritten into full questions. Long chats get a running summary | 7.5 | Not implemented |
 | FR-ING-001 | Upload PDF, Word, PowerPoint, Excel, CSV, HTML, Markdown, text and image files | 3.2 | Implemented (src/mrag/parse.py, src/mrag/worker.py) |
 | FR-ING-002 | Background jobs with status queued, parsing, indexing, done or failed with reason. A crashed job restarts | 3.1 | Implemented (src/mrag/jobs.py, src/mrag/worker.py) |
-| FR-ING-003 | OCR for scanned pages with an engine chosen by character error rate | 3.3 | Not implemented |
+| FR-ING-003 | OCR for scanned pages with an engine chosen by character error rate | 3.3 | Implemented (src/mrag/parse.py, src/mrag/config.py, benchmarks/ocr_test.py) |
 | FR-ING-004 | Store each element with file ID, version, page, heading path, position box, type and text. Render page images | 3.4 | Not implemented |
 | FR-ING-005 | Detect duplicates and new versions by sha256. Delete removes everything from a file | 3.5 | Implemented verification incomplete (src/mrag/versioning.py. Hiding old chunks from search comes with search in Phase 5) |
 | FR-ING-006 | Reject unsupported file types with a clear message | 3.2 | Implemented (src/mrag/parse.py, src/mrag/versioning.py) |

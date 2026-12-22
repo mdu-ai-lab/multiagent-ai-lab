@@ -2,6 +2,106 @@
 
 Report of the last work session. Read this after docs/WORK_PLAN.md at the start of every session.
 
+## Session 21 and 22 December 2026: step 3.3
+
+| Item | State |
+|---|---|
+| 3.3 OCR test | Done. AT-3.3 passed. The text recognition built into macOS is the OCR engine of the mac profile. The other profiles read with RapidOCR (D58) |
+| Vision model on Kaggle | Done. Pilot on 2 pages, then all 120 pages |
+| Demo feature for reading files (rule A) | Not done. Required at the end of Phase 3 before the merge to main, with public sample documents only (D57) |
+| Docs for 3.3 | Done |
+
+- Files: benchmarks/ocr_test.py (new: makes the pages, reads them with each engine in Docling
+  and scores them), benchmarks/ocr_vision.py (new: the Kaggle script for the vision model),
+  src/mrag/parse.py (pipeline_options and ocr_options for the three engines, EasyOCR's file
+  check, the macOS cache folder), src/mrag/config.py (ocr_engine), src/mrag/eval_metrics.py
+  (character error rate), pyproject.toml and uv.lock (ocrmac 1.0.1 for macOS in the group
+  ingest, EasyOCR 1.7.2 in the new group ocr-test, imageio below 2.39 because 2.39.0 was
+  released on 21 December 2026, NumPy and Pillow in the group dev for CI), results/ocr_test.csv
+  (new), .github/workflows/ci.yml and tests/unit/test_gpu_candidates.py (two accepted
+  advisories), tests/unit/test_ocr_test.py and tests/unit/test_ocr_vision.py (new) and the
+  tests test_eval_metrics.py, test_worker.py and test_parse_docling.py.
+- Pages: 100 CORD validation receipts and 20 Swedish A4 pages made from SweFAQ answers (data
+  card "Swedish OCR pages"). They are in data/ocr-test (not in Git) with pages.jsonl (SHA-256
+  f2c7bbdd...) and the reads of each engine in reads/.
+- Rule: fixed on 21 December 2026 before the full run (D58). The time limit was changed once,
+  after a RapidOCR trial on 5 pages and before any other engine read a page: from a median of
+  10 seconds over all pages to a median of 20 seconds per Swedish A4 page. The receipts had
+  decided the first median.
+- Results on the Mac (Apple M2 with 16 GB, macOS 27.3) and on Kaggle, cord and sv scored apart:
+
+| Engine | Set | Empty | Partial | Failed | Character error rate (95% interval) | Median s per page |
+|---|---|---|---|---|---|---|
+| macOS (ocrmac) | cord | 0 | 0 | 0 | 0.0843 (0.0651 to 0.1052) | 1.12 |
+| macOS (ocrmac) | sv | 0 | 0 | 0 | 0.0003 (0.0001 to 0.0005) | 2.67 |
+| RapidOCR | cord | 0 | 0 | 0 | 0.1001 (0.0728 to 0.1296) | 1.48 |
+| RapidOCR | sv | 0 | 0 | 0 | 0.0043 (0.0009 to 0.0084) | 11.0 |
+| EasyOCR | cord | 0 | 0 | 0 | 0.3868 (0.3503 to 0.4255) | 11.18 |
+| EasyOCR | sv | 0 | 0 | 0 | 0.0195 (0.0118 to 0.0280) | 7.92 |
+| Vision model (Kaggle) | cord | 0 | 2 | 0 | 1.166 (0.0849 to 2.8772) | 4.58 |
+| Vision model (Kaggle) | sv | 0 | 0 | 0 | 0.0001 (0.0000 to 0.0002) | 39.16 |
+
+- Choice: macOS 0.0423 (mean of cord and sv), RapidOCR 0.0522, EasyOCR 0.2032. Both pass the
+  time limit. The vision model could not be chosen (other hardware). Logged in MLflow
+  (experiment 6, run 2aa1884d4c794c23aa67e8f5cf86c594) with the CSV.
+- Checks of the results: no engine gave an empty read. The shortest texts were looked at:
+  EasyOCR drops words below its confidence limit (31 receipts above 50% error, shortest text 3
+  characters). cord:90 and cord:63 carry a printed watermark (CINEMAXX, A FUNG) that CORD's true
+  text leaves out. The engines read it, which counts as errors for all of them. The rule was
+  not changed. The vision model repeated the watermark until its token limit on these 2
+  receipts (its 2 partial reads). Without them its cord error rate is 0.0989 against 0.0750 for
+  macOS, 0.0930 for RapidOCR and 0.3826 for EasyOCR (report only). macOS writes a space after
+  the point or comma inside numbers (20. 000 or 100, 000) 45 times on 19 receipts: 14 times
+  after a point and 31 times after a comma. In 38 of them three digits follow (a thousands
+  separator). EasyOCR did this 11 times. RapidOCR never did.
+- Reliability: macOS read all 120 pages a second time with an empty cache of compiled models.
+  All 120 texts were identical to the first run.
+- Worker install: a new environment with uv sync --frozen --no-dev --group ingest has ocrmac
+  and not EasyOCR. The worker of the mac profile read sv-00.png (2,949 characters) and
+  cord-000.png (98 characters) with ocrmac.
+- Kaggle: private dataset mdmotaherhossain/mrag-ocr-test (the 120 pages, pages.jsonl and
+  sources.json, public data only) and private script mdmotaherhossain/mrag-ocr-vision
+  (benchmarks/ocr_vision.py at commit f58f931, Qwen3.5-9B revision c2022362 checked by
+  SHA-256, vLLM 0.33.0 on 2 x T4). Pilot on cord:16 and sv:0: both complete. Full run: 120
+  reads, 118 complete and 2 partial, download 166 s, start 690 s, reading 1,636 s. GPU quota
+  used: 1.01 of 30 hours this week. The results, run.json, packages.txt and logs of the pilot
+  and the full run are in data/ocr-test/kaggle (not in Git). They were checked: the input
+  SHA-256 matches and the vLLM log has no error while reading (the stop at the end comes from
+  the script).
+- Models and caches on the SSD: EasyOCR's files (craft_mlt_25k.pth 83 MB and latin_g2.pth 15
+  MB) in HF_HOME/easyocr with their SHA-256 checked before loading. macOS keeps its compiled
+  models in HF_HOME/macos (CFFIXED_USER_HOME). The first macOS trial on 21 December wrote this
+  cache (2.1 MB) to ~/Library/Caches/python on the internal disk. It was deleted and the cache
+  was moved to HF_HOME/macos before the full runs. After that nothing from these runs went to
+  the home folder.
+- Test results on 22 December 2026 before the commit: 824 unit tests and the 18 Docling tests
+  passed on the Mac. The 28 Mac tests were not run again. CI not run yet. A new environment
+  made like CI's (uv sync --frozen) could not import Pillow in the OCR test's unit tests and
+  mypy found neither Pillow nor NumPy, so both were added to the dev group (already in the
+  lock, no new package). Then ruff, mypy and the 824 unit tests passed there too. With the 2
+  new advisory tests below 826 unit tests pass.
+- Advisories: pip-audit found two advisories published after the last green CI run on 21
+  December 2026. Pillow 13.0.0 (CVE-2026-137940, no fixed release) is in all three locks: a
+  crafted image can crash a program that runs an ImageMath divide or modulo on it. No project
+  code and no installed package of the platform or the MLflow server calls ImageMath (the
+  newest vLLM, transformers and MLflow source on GitHub does not either). transformers 5.20.2
+  in the vLLM lock (CVE-2026-145808, fixed in 5.25.0) cannot be updated because vLLM 0.33.0
+  allows only transformers below 5.21.0. The hole is in the transformers serve command, which
+  is never run. The owner accepted both. CI ignores CVE-2026-137940 on all three audits and
+  CVE-2026-145808 on the vLLM audit only. tests/unit/test_gpu_candidates.py fails as soon as a
+  lock holds a Pillow newer than 13.0.0 or a transformers of 5.25.0 or newer. The three audits
+  passed with the Linux x86_64 packages that CI checks.
+- Known limits: macOS has the lower measured error rate on both sets. On the receipts the
+  intervals of macOS and RapidOCR overlap, so the size of that lead is uncertain. On the
+  Swedish pages they do not overlap. The Swedish pages are synthetic single-column text. The
+  spaces the macOS text recognition writes inside numbers must be handled by the extraction
+  (Phase 10).
+
+### Exact next step
+
+1. Step 3.4: save each part with file ID, version, page, heading path, position box, type and
+   text and render page images at a fixed resolution. Heavy runs only after a warning.
+
 ## Session 21 December 2026: step 3.2
 
 | Item | State |

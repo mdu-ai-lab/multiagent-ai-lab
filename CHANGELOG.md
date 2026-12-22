@@ -5,6 +5,10 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 
 ## [Unreleased]
 
+### Security
+
+- Pillow 13.0.0 has advisory CVE-2026-137940 with no fixed release yet. It is in the platform, MLflow server and vLLM server locks. The project never calls ImageMath, where the hole is. transformers 5.20.2 in the vLLM server lock has advisory CVE-2026-145808, fixed in 5.25.0. vLLM 0.33.0 allows only transformers below 5.21.0. The hole is in the transformers serve command, which is never run. The owner accepted both. CI accepts the Pillow advisory on all three audits and the transformers advisory on the vLLM audit only. A test fails as soon as a lock holds a fixed version, so the exception must then be removed.
+
 ### Added
 
 - File upload for logged-in users: POST /v1/documents stores a file (up to 50 MB, MRAG_MAX_UPLOAD_MB) with a queued job, GET /v1/documents lists the own documents with the state of their newest version, GET /v1/jobs/{job_id} shows the state of one job and DELETE /v1/documents/{document_id} removes a document with all its versions and files. Nobody sees or deletes the documents of another user.
@@ -15,6 +19,8 @@ Versions are tagged at the end of each phase (WORK_PLAN.md rule G).
 - Reading uploaded files with Docling 2.159.0 (parse.py): PDF, Word, PowerPoint, Excel, CSV, HTML, Markdown, text, PNG and JPG become one common format with titles, headings, text, list items, tables, figures, captions and the page numbers of formats with pages. Scanned pages and images are read with OCR. The result is saved with the version. Docling and its models are a separate package group (uv sync --group ingest), so CI stays small.
 - The upload checks the file type by its content and refuses other types with a clear message. A PDF with more than 1,000 pages (MRAG_MAX_PAGES) is refused before reading. A file that can be read only in part fails with its own reason.
 - make worker starts the upload worker. It refuses to start when HF_HOME is not set, when its folder is missing or when another Hugging Face cache setting points outside it, so Docling's models always go to the configured cache. Failure reasons are codes with texts in English and Swedish. A test kills a worker while Docling reads a 40-page PDF and a new worker reads it to the end.
+- OCR test (benchmarks/ocr_test.py): RapidOCR 3.10.1, EasyOCR 1.7.2 and the text recognition built into macOS (ocrmac 1.0.1) read 100 CORD receipts and 20 Swedish pages made to look scanned in Docling on the Mac. Qwen3.5-9B read the same pages as a document vision model on Kaggle (benchmarks/ocr_vision.py). The engine is chosen by a rule fixed before the run: the lowest mean character error rate of the receipts and the Swedish pages among the engines that run on the Mac within 20 seconds per Swedish page. Empty, partial and failed reads are counted apart. Results in results/ocr_test.csv.
+- The setting MRAG_OCR_ENGINE picks the OCR engine of the upload worker. The mac profile reads with the text recognition built into macOS, which had the lowest error rate (0.0843 on the receipts and 0.0003 on the Swedish pages against 0.1001 and 0.0043 for RapidOCR). It exists only on a Mac, so the other profiles read with RapidOCR. macOS keeps its compiled models in HF_HOME.
 
 ### Changed
 

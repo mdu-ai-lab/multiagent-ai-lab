@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | What has actually been tested |
 | Status | Proposed |
-| Last updated | 2026-12-21 |
+| Last updated | 2026-12-22 |
 | Source of truth | [WORK_PLAN.md](../WORK_PLAN.md) v1.10 |
 | Related documents | [Test plan](../09-testing/test-plan.md) |
 
@@ -12,12 +12,14 @@
 
 | Category | Count |
 |---|---|
-| Tests that exist | 853 |
-| Tests inspected (latest recorded) | 853 |
-| Tests executed (latest recorded run of each suite) | 849 |
-| Tests passed (latest recorded run of each suite) | 849 |
+| Tests that exist | 878 |
+| Tests inspected (latest recorded) | 878 |
+| Tests executed (latest recorded run of each suite) | 874 |
+| Tests passed (latest recorded run of each suite) | 874 |
 | Tests failed | 0 |
 | Tests missing | All other planned tests (see test plan) |
+
+On 22 December 2026 on phase-3 after step 3.3 (before the commit): 878 tests exist. 844 passed in this round on the Mac: 826 unit tests (new ones for the character error rate, the OCR test scores and outcome counts, the vision model script on Kaggle, the OCR engine of each profile and the end of the two accepted advisories for Pillow and transformers) and the 18 Docling tests with uv run --group ingest pytest -m docling (new ones check that the setting MRAG_OCR_ENGINE gives each of the three engines its settings and cache folder and that a changed or missing EasyOCR model file is never loaded). The 28 Mac tests were not run again (last passed 21 December 2026). They do not read files. The table counts the latest run of each suite, so it also holds the 28 Mac tests and the 2 CI model tests (last passed 21 December 2026 in CI). The 4 transformers tests were not run again (last passed 5 December 2026).
 
 On 21 December 2026 on phase-3 after step 3.2 (before the commit): 853 tests exist. 847 passed in this round on the Mac: 805 unit tests, the 14 Docling tests with uv run --group ingest pytest -m docling and Docling's models (a sample file of each type, the type and page checks and the kill-and-restart test with real reading) and the 28 Mac tests with the model server and MLflow. The 28 Mac tests ran before the last fixes in parse.py and worker.py, which they do not use. The table counts the latest run of each suite, so it also holds the 2 CI model tests (last passed 21 December 2026 in CI). The 4 transformers tests were not run again (last passed 5 December 2026).
 
