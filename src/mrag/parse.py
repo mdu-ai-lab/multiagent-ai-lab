@@ -6,9 +6,11 @@
 # the functions that need it. The file type check at upload needs no Docling.
 
 import codecs
+import hashlib
 import logging
 import lzma
 import os
+import sys
 import zipfile
 import zlib
 from dataclasses import dataclass
@@ -61,8 +63,18 @@ WIDE_TEXT_MARKS = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE, codecs.BOM_UTF32_BE
 # The layout model at a fixed commit, so the same file is always read the same way. The table
 # model comes at the fixed tag Docling itself asks for
 LAYOUT_REVISION = "8f39ad3c0b4c58e9c2d2c84a38465abf757272d8"
-# OCR for scanned pages and images. The engine is chosen by measured error rates later
+# OCR for scanned pages and images in Swedish and English, by the engine in the ocr_engine
+# setting. A RapidOCR model reads one language: its Swedish model also reads English letters
 OCR_LANGUAGE = "iso:sv"
+EASYOCR_LANGUAGES = ["sv", "en"]
+MAC_LANGUAGES = ["sv-SE", "en-US"]
+# EasyOCR's model files for Swedish and English, fetched from its release pages, with their
+# SHA-256. EasyOCR loads them with Python's pickle, which can run code, so a changed file is
+# never loaded
+EASYOCR_MODELS = {
+    "craft_mlt_25k.pth": "4a5efbfb48b4081100544e75e1e2b57f8de3d84f213004b14b85fd4b3748db17",
+    "latin_g2.pth": "aaa95be1c4a9cb3496879bed7c520886ce1164f89e026f0c54488394e74e8c55",
+}
 
 # Docling item labels and the kind each one gets in the common format. Labels not listed
 # (form fields, checkboxes and similar) are kept as text
@@ -217,21 +229,71 @@ def use_model_cache() -> None:
             raise RuntimeError(f"The Hugging Face library would use {folder}, outside HF_HOME")
 
 
+def model_folder(name: str) -> Path:
+    hf_home = get_settings().hf_home
+    if hf_home is None:
+        raise RuntimeError("HF_HOME is not set, so the OCR engine has no cache folder")
+    return hf_home / name
+
+
+def easyocr_folder() -> Path:
+    # EasyOCR's models and the folder it always creates stay in the model cache, never in
+    # the home folder (its default)
+    folder = model_folder("easyocr")
+    # EasyOCR reads this once, when it is first imported
+    os.environ["EASYOCR_MODULE_PATH"] = str(folder)
+    loaded = sys.modules.get("easyocr.config")
+    if loaded is not None and Path(loaded.MODULE_PATH).resolve() != folder.resolve():
+        raise RuntimeError(f"EasyOCR was imported earlier with the folder {loaded.MODULE_PATH}")
+    for name, digest in EASYOCR_MODELS.items():
+        path = folder / name
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise RuntimeError(f"EasyOCR's model file {path} is missing or changed")
+    return folder
+
+
+def ocr_options(engine: str) -> Any:
+    from docling.datamodel.pipeline_options import EasyOcrOptions, OcrMacOptions, RapidOcrOptions
+
+    if engine == "rapidocr":
+        return RapidOcrOptions(backend="torch", lang=[OCR_LANGUAGE])
+    if engine == "easyocr":
+        folder = easyocr_folder()
+        return EasyOcrOptions(
+            lang=EASYOCR_LANGUAGES, model_storage_directory=str(folder), download_enabled=False
+        )
+    if engine == "ocrmac":
+        # The text recognition built into macOS. It needs no model files. macOS keeps a
+        # cache of its compiled models under the program's home folder. This moves that home
+        # folder, for macOS's own parts only, into the model cache. It works when it is set
+        # before the text recognition first runs
+        home = model_folder("macos")
+        home.mkdir(exist_ok=True)
+        os.environ["CFFIXED_USER_HOME"] = str(home)
+        return OcrMacOptions(lang=MAC_LANGUAGES)
+    raise ValueError(f"unknown OCR engine {engine}")
+
+
+def pipeline_options(engine: str) -> Any:
+    # The settings for PDFs and images, shared by the upload worker and the OCR test
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+
+    options = PdfPipelineOptions(
+        do_ocr=True, ocr_options=ocr_options(engine), do_table_structure=True
+    )
+    spec = options.layout_options.model_spec
+    options.layout_options.model_spec = spec.model_copy(update={"revision": LAYOUT_REVISION})
+    return options
+
+
 @lru_cache
 def _converter() -> Any:
     # Built once per worker. The models load when the first PDF or image is read
     use_model_cache()
     from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
     from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
 
-    options = PdfPipelineOptions(
-        do_ocr=True,
-        ocr_options=RapidOcrOptions(backend="torch", lang=[OCR_LANGUAGE]),
-        do_table_structure=True,
-    )
-    spec = options.layout_options.model_spec
-    options.layout_options.model_spec = spec.model_copy(update={"revision": LAYOUT_REVISION})
+    options = pipeline_options(get_settings().ocr_engine)
     return DocumentConverter(
         allowed_formats=[
             InputFormat.PDF,

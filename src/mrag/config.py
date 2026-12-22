@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # Largest file a user can upload and the most pages the upload worker reads of one file
     max_upload_mb: int = Field(default=50, gt=0)
     max_pages: int = Field(default=1000, gt=0)
+    # Engine that reads the text of scanned pages and pictures, chosen by benchmarks/ocr_test.py.
+    # The text recognition built into macOS (ocrmac) won and is the default of the mac profile.
+    # It exists only on a Mac, so every other profile reads with RapidOCR
+    ocr_engine: Literal["rapidocr", "easyocr", "ocrmac"] = Field(
+        default_factory=lambda data: "ocrmac" if data["profile"] == "mac" else "rapidocr"
+    )
 
     @model_validator(mode="after")
     def fill_paths(self) -> "Settings":

@@ -208,6 +208,65 @@ def test_a_pdf_with_too_many_pages_is_refused_before_reading(tmp_path, monkeypat
         parse.parse_file(sample(tmp_path, "pdf"))
 
 
+def easyocr_cache(monkeypatch, tmp_path):
+    # A model cache with stand-in model files and their checksums
+    import hashlib
+
+    folder = tmp_path / "easyocr"
+    folder.mkdir()
+    models = {}
+    for name in ("detector.pth", "reader.pth"):
+        (folder / name).write_bytes(name.encode())
+        models[name] = hashlib.sha256(name.encode()).hexdigest()
+    monkeypatch.setattr(parse, "EASYOCR_MODELS", models)
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.delenv("EASYOCR_MODULE_PATH", raising=False)
+    monkeypatch.delenv("CFFIXED_USER_HOME", raising=False)
+    return folder
+
+
+@pytest.mark.parametrize("engine", ["rapidocr", "easyocr", "ocrmac"])
+def test_the_ocr_engine_setting_chooses_the_engine(monkeypatch, tmp_path, engine):
+    from mrag import config
+
+    folder = easyocr_cache(monkeypatch, tmp_path)
+    monkeypatch.setenv("MRAG_OCR_ENGINE", engine)
+    config.get_settings.cache_clear()
+    try:
+        options = parse.pipeline_options(config.get_settings().ocr_engine)
+        assert options.ocr_options.kind == engine
+        assert options.layout_options.model_spec.revision == parse.LAYOUT_REVISION
+        if engine == "easyocr":
+            # Its models and its own folder are in the model cache and it downloads nothing
+            assert options.ocr_options.model_storage_directory == str(folder)
+            assert options.ocr_options.download_enabled is False
+            assert os.environ["EASYOCR_MODULE_PATH"] == str(folder)
+        if engine == "ocrmac":
+            # macOS keeps its cache of compiled models under this folder
+            assert os.environ["CFFIXED_USER_HOME"] == str(tmp_path / "macos")
+            assert (tmp_path / "macos").is_dir()
+    finally:
+        config.get_settings.cache_clear()
+    with pytest.raises(ValueError, match="unknown OCR engine"):
+        parse.ocr_options("tesseract")
+
+
+def test_a_changed_or_missing_easyocr_model_is_never_loaded(monkeypatch, tmp_path):
+    from mrag import config
+
+    folder = easyocr_cache(monkeypatch, tmp_path)
+    config.get_settings.cache_clear()
+    try:
+        (folder / "reader.pth").write_bytes(b"changed")
+        with pytest.raises(RuntimeError, match="missing or changed"):
+            parse.ocr_options("easyocr")
+        (folder / "reader.pth").unlink()
+        with pytest.raises(RuntimeError, match="missing or changed"):
+            parse.ocr_options("easyocr")
+    finally:
+        config.get_settings.cache_clear()
+
+
 def test_a_damaged_file_is_unreadable(tmp_path):
     path = tmp_path / "broken.pdf"
     path.write_bytes(b"%PDF-1.4\nthis is not a real pdf")

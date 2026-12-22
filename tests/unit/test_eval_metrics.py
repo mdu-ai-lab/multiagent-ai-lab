@@ -151,6 +151,20 @@ def test_word_error_rate():
     assert m.speech_words("Don't stop") == ["don't", "stop"]
 
 
+def test_character_error_rate():
+    # Line breaks and repeated spaces are one space. Case, punctuation and Swedish letters count
+    assert m.ocr_characters("  Hej\n\nvärlden \t!") == "Hej världen !"
+    assert m.character_errors("Hej varlden", "Hej\nvärlden") == (1, 11)
+    # One wrong letter in 11 characters and one missing letter in 5 give 2 of 16
+    assert m.character_error_rate(["Hej varlden", "Tota"], ["Hej världen", "Total"]) == 2 / 16
+    # Extra recognised text counts, so the rate can be above 1
+    assert m.character_error_rate(["abc"], ["a"]) == 2.0
+    with pytest.raises(ValueError, match="no characters"):
+        m.character_error_rate([""], [" \n"])
+    with pytest.raises(ValueError, match="differ in length"):
+        m.character_error_rate(["a"], [])
+
+
 def test_paired_bootstrap_is_fixed_and_covers_the_difference():
     a = [0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0] * 10
     b = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0] * 10

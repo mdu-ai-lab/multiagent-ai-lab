@@ -277,6 +277,21 @@ def test_a_missing_model_cache_folder_is_never_created(monkeypatch, tmp_path):
     assert not missing.parent.exists()
 
 
+@pytest.mark.parametrize(
+    ("profile", "engine"),
+    [("mac", "ocrmac"), ("gpu", "rapidocr"), ("company", "rapidocr"), ("ci", "rapidocr")],
+)
+def test_the_worker_reads_scans_with_the_ocr_engine_of_its_profile(monkeypatch, profile, engine):
+    from mrag.config import Settings
+
+    monkeypatch.delenv("MRAG_OCR_ENGINE", raising=False)
+    monkeypatch.setenv("MRAG_PROFILE", profile)
+    assert Settings(_env_file=None).ocr_engine == engine
+    # A chosen engine is kept in any profile
+    monkeypatch.setenv("MRAG_OCR_ENGINE", "easyocr")
+    assert Settings(_env_file=None).ocr_engine == "easyocr"
+
+
 def test_the_worker_command_refuses_an_old_database(monkeypatch, capsys):
     monkeypatch.setattr(db, "schema_is_current", lambda: False)
     assert worker.main() == 1

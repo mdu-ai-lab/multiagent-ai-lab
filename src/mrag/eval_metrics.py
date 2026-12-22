@@ -543,6 +543,30 @@ def word_error_rate(hypotheses: Sequence[str], references: Sequence[str]) -> flo
     return sum(edit_distance(found, expected) for found, expected in pairs) / words
 
 
+# OCR: character error rate over all pages, so a page with more text weighs more
+
+
+def ocr_characters(text: str) -> str:
+    # Every run of white space (also a line break) becomes one space. Case and punctuation count
+    return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+def character_errors(found: str, expected: str) -> tuple[int, int]:
+    # Edits needed to turn the recognised text into the true text plus the true length
+    found, expected = ocr_characters(found), ocr_characters(expected)
+    return edit_distance(found, expected), len(expected)
+
+
+def character_error_rate(hypotheses: Sequence[str], references: Sequence[str]) -> float:
+    if len(hypotheses) != len(references):
+        raise ValueError("hypotheses and references differ in length")
+    counts = [character_errors(h, r) for h, r in zip(hypotheses, references, strict=True)]
+    characters = sum(length for _, length in counts)
+    if characters == 0:
+        raise ValueError("the references have no characters")
+    return sum(edits for edits, _ in counts) / characters
+
+
 # Comparing two setups on the same questions
 
 
