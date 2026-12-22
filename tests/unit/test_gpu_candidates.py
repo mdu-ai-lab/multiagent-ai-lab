@@ -23,6 +23,12 @@ ACCEPTED_SETUPTOOLS = {
 # release fixes them yet, so they stay open up to the last affected version 3.13.0
 ACCEPTED_ORJSON = {"PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"}
 ORJSON_LAST_AFFECTED = (3, 13, 0)
+# Pillow advisory that CI accepts on all three lines (reasons in ci.yml). No release fixes it
+# yet, so it stays open up to the last affected version 13.0.0
+ACCEPTED_PILLOW = {"CVE-2026-137940"}
+PILLOW_LAST_AFFECTED = (13, 0, 0)
+# transformers advisory that CI accepts on the vLLM line (reasons in ci.yml) and its fix
+ACCEPTED_TRANSFORMERS = {"CVE-2026-145808": (5, 25, 0)}
 
 
 def version_parts(version: str) -> tuple[int, ...]:
@@ -44,6 +50,21 @@ def orjson_still_needed(orjson: str | None) -> set[str]:
     if orjson is None or version_parts(orjson) > ORJSON_LAST_AFFECTED:
         return set()
     return set(ACCEPTED_ORJSON)
+
+
+def pillow_still_needed(pillow: str | None) -> set[str]:
+    # The Pillow advisory is still open for this version. None: no Pillow
+    if pillow is None or version_parts(pillow) > PILLOW_LAST_AFFECTED:
+        return set()
+    return set(ACCEPTED_PILLOW)
+
+
+def transformers_still_needed(transformers: str | None) -> set[str]:
+    # The transformers advisories that are still open for this version. None: no transformers
+    if transformers is None:
+        return set()
+    version = version_parts(transformers)
+    return {advisory for advisory, fixed in ACCEPTED_TRANSFORMERS.items() if version < fixed}
 
 
 def lock_versions(folder) -> dict[str, str]:
@@ -90,15 +111,20 @@ def test_vllm_lock_matches_the_pinned_version():
 
 def test_ci_accepts_advisories_only_while_they_are_open():
     # CI may ignore an advisory only on the audit line of a lock that holds a version it
-    # affects: setuptools for the vLLM lock, orjson for the platform and vLLM locks
+    # affects: setuptools and transformers for the vLLM lock, orjson for the platform and vLLM
+    # locks and Pillow for all three locks
     platform = lock_versions(PROJECT_ROOT)
     mlflow = lock_versions(PROJECT_ROOT / "ops" / "mlflow-server")
     vllm = lock_versions(PROJECT_ROOT / "ops" / "vllm-server")
     assert ignored_by_audit() == {
-        "platform.txt": orjson_still_needed(platform.get("orjson")),
-        "mlflow-server.txt": orjson_still_needed(mlflow.get("orjson")),
+        "platform.txt": orjson_still_needed(platform.get("orjson"))
+        | pillow_still_needed(platform.get("pillow")),
+        "mlflow-server.txt": orjson_still_needed(mlflow.get("orjson"))
+        | pillow_still_needed(mlflow.get("pillow")),
         "vllm-server.txt": still_needed(vllm.get("setuptools"))
-        | orjson_still_needed(vllm.get("orjson")),
+        | orjson_still_needed(vllm.get("orjson"))
+        | pillow_still_needed(vllm.get("pillow"))
+        | transformers_still_needed(vllm.get("transformers")),
     }
     commands = [
         line
@@ -144,3 +170,15 @@ def test_each_orjson_exception_ends_with_its_fix():
     assert orjson_still_needed("3.13.0") == ACCEPTED_ORJSON
     assert orjson_still_needed("3.13.1") == set()
     assert orjson_still_needed(None) == set()
+
+
+def test_each_pillow_exception_ends_with_its_fix():
+    assert pillow_still_needed("13.0.0") == ACCEPTED_PILLOW
+    assert pillow_still_needed("13.0.1") == set()
+    assert pillow_still_needed(None) == set()
+
+
+def test_each_transformers_exception_ends_with_its_fix():
+    assert transformers_still_needed("5.20.2") == set(ACCEPTED_TRANSFORMERS)
+    assert transformers_still_needed("5.25.0") == set()
+    assert transformers_still_needed(None) == set()

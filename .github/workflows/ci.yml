@@ -70,8 +70,14 @@ jobs:
           # four are accepted on the platform and vLLM lines below.
           # tests/unit/test_gpu_candidates.py fails as soon as a lock holds an orjson newer than
           # 3.13.0, so the exception must then be removed
-          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/platform.txt" --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
-          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/mlflow-server.txt"
+          # Pillow 13.0.0 has advisory CVE-2026-137940 and no release fixes it yet. A crafted image can
+          # crash a program that runs an ImageMath divide or modulo on it. The project never calls
+          # ImageMath. All three locks hold Pillow 13.0.0, so the owner accepted this advisory on the
+          # three lines below until a fixed Pillow is released. tests/unit/test_gpu_candidates.py
+          # fails as soon as a lock holds a Pillow newer than 13.0.0, so the exception must then be
+          # removed
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/platform.txt" --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 --ignore-vuln CVE-2026-137940
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/mlflow-server.txt" --ignore-vuln CVE-2026-137940
           # vLLM 0.33.0 requires setuptools below 81, so its lock holds setuptools 80.10.2.
           # Three advisories for it are accepted here and only here, because they cannot affect
           # this environment: PYSEC-2026-3447 and GHSA-h35f-9h28-mq5c are one hole in making
@@ -79,7 +85,11 @@ jobs:
           # environment runs on Linux, uv installs it from ready-made wheels and it makes no
           # source packages. tests/unit/test_gpu_candidates.py fails as soon as the lock has a
           # setuptools that fixes one of them, so that exception must then be removed
-          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/vllm-server.txt" --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-h35f-9h28-mq5c --ignore-vuln GHSA-xmj3-9gf7-h52w --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+          # transformers 5.20.2 has advisory CVE-2026-145808, fixed in 5.25.0. vLLM 0.33.0 allows only
+          # transformers below 5.21.0. The hole is in the transformers serve command, which this
+          # environment never runs (it starts vllm serve). tests/unit/test_gpu_candidates.py fails as
+          # soon as the lock has a transformers that fixes it, so the exception must then be removed
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/vllm-server.txt" --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-h35f-9h28-mq5c --ignore-vuln GHSA-xmj3-9gf7-h52w --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-145808
 
       - name: Unit tests
         run: uv run pytest -q
