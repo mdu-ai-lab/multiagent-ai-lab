@@ -75,7 +75,7 @@ Report of the last work session. Read this after docs/WORK_PLAN.md at the start 
   was moved to HF_HOME/macos before the full runs. After that nothing from these runs went to
   the home folder.
 - Test results on 22 December 2026 before the commit: 824 unit tests and the 18 Docling tests
-  passed on the Mac. The 28 Mac tests were not run again. CI not run yet. A new environment
+  passed on the Mac. The 28 Mac tests were not run again. CI passed on 22 December 2026 (a828b09). A new environment
   made like CI's (uv sync --frozen) could not import Pillow in the OCR test's unit tests and
   mypy found neither Pillow nor NumPy, so both were added to the dev group (already in the
   lock, no new package). Then ruff, mypy and the 824 unit tests passed there too. With the 2
